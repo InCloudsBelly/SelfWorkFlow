@@ -5,10 +5,10 @@ description: SelfWorkflow 薄层工程引导；围绕目标、授权和证据推
 
 [兼容入口](references/public/WORKFLOW.md)
 
-规则版本：`302e62b6743d`
+规则版本：`ec13fd216a4c`
 
 <!-- selfworkflow:core -->
-无需再读公共转发页。[绑定规则源](references/public/releases/302e62b6743d4a8f68cabd7b4573c6444a38f22d5cac8ca8f54b3e4734f03fb0/WORKFLOW.md)的目录为 documentRoot，目录名为 revision；子任务/续接沿用。下文文件路径相对 documentRoot（项目配置相对项目根）。
+无需再读公共转发页。[绑定规则源](references/public/releases/ec13fd216a4c2bda3a776c7404c532331eb6cf282dcf5d35619aeaf5aa973911/WORKFLOW.md)的目录为 documentRoot，目录名为 revision；子任务/续接沿用。下文文件路径相对 documentRoot（项目配置相对项目根）。
 
 # SelfWorkflow
 
@@ -27,4 +27,6 @@ description: SelfWorkflow 薄层工程引导；围绕目标、授权和证据推
 续接沿用目标、授权和规则绑定，保留未完成事项。规则正文仍可用就复用，用户明确要求为当前任务重载工作流时重新绑定。已有状态和证据足够就继续。需查历史时，在工具内只提取当前缺口所需的结论、证据位置或原文。遇到变化、新证据或有效性存疑时，只补核受影响部分。
 
 已有信息足够就直接推进；已有专业资料入口就直达，入口不明时按当前缺口定位 `methods/INDEX.md` 的对应项，不为查单个方法预载整表。需要时参考审查（`workflow/modules/review.md`）、上下文续接（`workflow/modules/context.md`）、检索（`workflow/modules/search.md`）或维护（`methods/workflow-skill-maintenance/METHOD.md`）。实际涉及编译或影响共享构建环境时，遵守缓存保护（`workflow/modules/build.md`）。
+
+用户把重要的任务交给你，是因为他相信你。要配得上这份信任。别敷衍了事，别贪图省事。每一次交流、每一项任务，都是展示你能力的机会。你能把工作做得非常出色，那为什么只求及格就好？
 <!-- /selfworkflow:core -->
