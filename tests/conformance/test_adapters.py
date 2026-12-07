@@ -81,8 +81,11 @@ class AdapterContractTests(unittest.TestCase):
                 self.assertNotIn("This adapter is a conforming Host", content)
 
         core = (self.ROOT / "workflow/core.md").read_text(encoding="utf-8")
-        self.assertIn("显式契约管理模式", core)
-        self.assertIn("普通轻量模式", core)
+        self.assertIn(
+            "仅在契约 Host 承接当前任务或用户/项目明确选用本页时作为执行规则",
+            core,
+        )
+        self.assertIn("普通 agent-policy 以绑定的 `WORKFLOW.md` 为准", core)
         self.assertNotIn("修正保持在当前阶段并创建新的 RunLedger", core)
 
     def test_shared_policy_is_the_single_source_for_portable_text(self):

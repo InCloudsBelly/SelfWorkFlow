@@ -74,7 +74,12 @@ class WorkflowResolutionAcceptanceTests(unittest.TestCase):
             )
             self.assertIn("普通任务直接遵循该策略", installed_instruction)
             self.assertIn("显式 contract-managed task", installed_instruction)
-            self.assertNotIn("selfworkflow resolve", installed_instruction)
+            self.assertIn(
+                "Use `selfworkflow resolve` only for an explicitly contract-managed task "
+                "or a conforming Host already handling this task under contract "
+                "with fresh capability evidence",
+                installed_instruction,
+            )
 
             cases = (
                 ("implement", "C1", "R1", "implement-tdd"),

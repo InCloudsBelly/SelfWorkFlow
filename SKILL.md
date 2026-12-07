@@ -5,10 +5,10 @@ description: SelfWorkflow 薄层工程引导；围绕目标、授权和证据推
 
 [兼容入口](skills/selfworkflow/references/public/WORKFLOW.md)
 
-规则版本：`ec13fd216a4c`
+规则版本：`5636fe8c58dc`
 
 <!-- selfworkflow:core -->
-无需再读公共转发页。[绑定规则源](skills/selfworkflow/references/public/releases/ec13fd216a4c2bda3a776c7404c532331eb6cf282dcf5d35619aeaf5aa973911/WORKFLOW.md)的目录为 documentRoot，目录名为 revision；子任务/续接沿用。下文文件路径相对 documentRoot（项目配置相对项目根）。
+无需再读公共转发页。[绑定规则源](skills/selfworkflow/references/public/releases/5636fe8c58dcc90a50182081301904c80b817b6871d003aca3c05a6be02baadd/WORKFLOW.md)的目录为 documentRoot，目录名为 revision；子任务/续接沿用。下文文件路径相对 documentRoot（项目配置相对项目根）。
 
 # SelfWorkflow
 
@@ -18,7 +18,7 @@ description: SelfWorkflow 薄层工程引导；围绕目标、授权和证据推
 
 在完整满足目标的前提下，减少不必要的改动、复杂度和维护负担。完成目标所需的支持工作继续，无关改进不自动纳入。
 
-按任务组织理解、行动、核验和交付，可合并阶段、复用成果。长作业优先复用已有句柄或等待完成通知。需监控时，在工具内合并相关检查，遇到需处置的变化或约定的进度节点再返回。未指定的方法与协作方式由 Agent 选择。阅读或引用参考不自动启用整套流程，明确采用的方法须履行其适用要求。
+按任务组织理解、行动、核验和交付，可合并阶段、复用成果。长作业复用句柄或等完成通知。监控时在工具内合并检查，等待有界且可中断，遇完成、需处置的变化或约定进度即返回。到期可沿原句柄续查，避免秒级空轮询。未指定的方法与协作方式由 Agent 选择。新委派默认用独立上下文和最小任务包。阅读或引用参考不自动启用流程，采用的方法须履行适用要求。
 
 保护既有修改、数据、凭据和产物。范围或实质风险超出已有授权，或关键缺口无法可靠补齐时，仅暂停受影响动作澄清，其余已授权工作继续。
 
