@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# Preserve exact release bytes for revision hash verification.
+/references/public/releases/** -text
