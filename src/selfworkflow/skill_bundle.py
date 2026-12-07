@@ -10,7 +10,7 @@ import tempfile
 import yaml
 
 from selfworkflow.documents import (
-    DocumentError, _collect, _entry, _entry_bytes, _entry_state, _file_bytes,
+    DocumentError, _collect, _compat_entry, _entry, _entry_bytes, _entry_state, _file_bytes,
     _prepare_release, _publication_lock, _read_bound_release, _read_release, _revision,
     _safe, _stage_release, _validate_links, document_binding,
 )
@@ -184,22 +184,22 @@ def sync_skill(repository_root: str | Path) -> dict:
             _versioned_entry(portable, revision), revision, authored["WORKFLOW.md"], "references/public",
         )
         _check_retained_releases(outputs[0] / "releases", revision, previous[0])
-        # Prepare both immutable copies from the same verified candidate before
-        # changing any entry. A failed switch can leave an unreferenced release.
+        # Prepare a single immutable release copy under skills/selfworkflow/references/public/releases/
+        # and point public/WORKFLOW.md to it to avoid duplicating release trees.
         with tempfile.TemporaryDirectory(prefix="selfworkflow-skill-release-") as folder:
             staged = Path(folder) / "release"
             _stage_release(staged, files)
-            releases = [
-                _prepare_release(output, staged, revision, files, active)
-                for output, active in zip(outputs, previous, strict=True)
-            ]
-        pointer = _entry(revision).encode("utf-8")
+            release = _prepare_release(outputs[0], staged, revision, files, previous[0])
+        pointer_updates = [
+            (pointers[0], pointer_bytes[0], _entry(revision).encode("utf-8")),
+            (pointers[1], pointer_bytes[1], _compat_entry(revision).encode("utf-8")),
+        ]
         _switch_entries(source, [
-            *[(path, content, pointer) for path, content in zip(pointers, pointer_bytes, strict=True)],
+            *pointer_updates,
             (source / "SKILL.md", root_entry, versioned),
             (target, before, portable),
         ])
     return {
-        "status": "synchronized", "revision": revision, "documentRoot": str(releases[0]),
+        "status": "synchronized", "revision": revision, "documentRoot": str(release),
         "entry": str(pointers[0]), "documentCount": len(files), "skillEntry": str(source / "SKILL.md"),
     }

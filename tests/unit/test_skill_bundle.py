@@ -113,6 +113,8 @@ class SkillBundleTests(unittest.TestCase):
             result = self.sync(source)
             self.assertEqual(document_binding(source / BUNDLE)["revision"], result["revision"])
             self.assertEqual(document_binding(source / "public")["revision"], result["revision"])
+            self.assertEqual(document_binding(source / "public")["documentRoot"], result["documentRoot"])
+            self.assertFalse((source / "public/releases").exists())
             portable = (source / "skills/selfworkflow/SKILL.md").read_text(encoding="utf-8")
             self.assertIn("(references/public/WORKFLOW.md)", portable)
             self.assertNotIn("(skills/selfworkflow/", portable)
@@ -225,7 +227,7 @@ class SkillBundleTests(unittest.TestCase):
             current = ("skill", "check", "--repository", str(source), "--current-only")
             code, output = invoke(*current)
             self.assertEqual(code, 0, output)
-            public = source / "public/releases" / second["revision"]
+            public = Path(document_binding(source / "public")["documentRoot"])
             (public / "methods/example/details.md").write_text("Damaged active copy.\n", encoding="utf-8")
             code, output = invoke(*current)
             self.assertNotEqual(code, 0, output)
@@ -249,7 +251,7 @@ class SkillBundleTests(unittest.TestCase):
 
                     def fail_last_entry(src, dst):
                         nonlocal injected
-                        if Path(dst) != target or injected:
+                        if Path(dst).resolve() != target.resolve() or injected:
                             return replace(src, dst)
                         injected = True
                         if replaced:

@@ -25,13 +25,9 @@
 [submodule "extensions/knowledge/selfopenwiki/visualizer/zxh_wiki_viewer"]
 	path = extensions/knowledge/selfopenwiki/visualizer/zxh_wiki_viewer
 	url = https://github.com/InCloudsBelly/zxh_wiki_viewer.git
-	branch = main
 [submodule "extensions/codegraph/codegraph_ue"]
 	path = extensions/codegraph/codegraph_ue
 	url = https://github.com/InCloudsBelly/codegraph_ue.git
 [submodule "dependencies/upstream/scientific-agent-skills"]
 	path = dependencies/upstream/scientific-agent-skills
 	url = https://github.com/K-Dense-AI/scientific-agent-skills.git
-[submodule "dependencies/upstream/context-engineering"]
-	path = dependencies/upstream/context-engineering
-	url = https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering.git

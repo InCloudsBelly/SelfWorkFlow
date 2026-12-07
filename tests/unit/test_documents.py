@@ -310,6 +310,28 @@ class DocumentPublicationTests(unittest.TestCase):
             self.assertIn(second["revision"], (public / "WORKFLOW.md").read_text(encoding="utf-8"))
             self.assertEqual(publish_documents(source, public)["revision"], second["revision"])
 
+    def test_thin_document_release_excludes_contract_only_machine_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = source_tree(root)
+            for rel, content in (
+                ("schemas/example.schema.json", "{}\n"),
+                ("capabilities/example.yaml", "id: example\n"),
+                ("overlays/example.yaml", "id: example\n"),
+                ("workflow/pipeline.yaml", "stages: []\n"),
+                ("workflow/v3/pipeline.yaml", "stages: []\n"),
+            ):
+                target = source / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            result = publish_documents(source, root / "public")
+            release = Path(result["documentRoot"])
+            for excluded in (
+                "schemas", "capabilities", "overlays",
+                "workflow/v3", "workflow/pipeline.yaml.md",
+            ):
+                self.assertFalse((release / excluded).exists(), excluded)
+
 
 if __name__ == "__main__":
     unittest.main()

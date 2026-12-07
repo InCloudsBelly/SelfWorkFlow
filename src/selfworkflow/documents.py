@@ -22,8 +22,9 @@ class DocumentError(RuntimeError):
 
 
 _MARKER = "<!-- selfworkflow:documents -->"
+_COMPAT_PREFIX = "../skills/selfworkflow/references/public/"
 _LINK = re.compile(r"\[[^\]\n]*\]\(([^)\n]+)\)")
-_ENTRY = re.compile(r"\[读取本任务规则\]\((releases/[0-9a-f]{64}/WORKFLOW\.md)\)")
+_ENTRY = re.compile(r"\[读取本任务规则\]\(((?:\.\./skills/selfworkflow/references/public/)?releases/[0-9a-f]{64}/WORKFLOW\.md)\)")
 _AGENT_METHODS = frozenset(
     f"references/anthropic-skills/skill-creator/agents/{role}.md"
     for role in ("grader", "comparator", "analyzer")
@@ -39,6 +40,10 @@ def _safe(path: Path) -> Path:
 
 def _entry(revision: str) -> str:
     return f"{_MARKER}\n[读取本任务规则](releases/{revision}/WORKFLOW.md)\n"
+
+
+def _compat_entry(revision: str) -> str:
+    return f"{_MARKER}\n[读取本任务规则]({_COMPAT_PREFIX}releases/{revision}/WORKFLOW.md)\n"
 
 
 def _legacy_entry(revision: str) -> str:
@@ -93,7 +98,8 @@ def _read_bound_release(root: Path, content: bytes) -> tuple[Path, dict[str, byt
     try:
         text = content.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
         match = _ENTRY.search(text)
-        if match is None or text not in (_entry(match[1].split("/")[1]), _legacy_entry(match[1].split("/")[1])):
+        revision = match[1].rsplit("/", 2)[1] if match is not None else ""
+        if match is None or text not in (_entry(revision), _legacy_entry(revision), _compat_entry(revision)):
             raise DocumentError("document-entry-invalid")
         release = _safe(root / match[1]).parent
         if not (release / "WORKFLOW.md").is_file():
@@ -203,7 +209,7 @@ def _collect(source: Path, staging: Path) -> dict[str, str | bytes]:
     )
 
     shutil.copyfile(source / "WORKFLOW.md", staging / "WORKFLOW.md")
-    for relative in ("workflow", "skills", "capabilities", "schemas", "overlays"):
+    for relative in ("workflow", "skills"):
         if (source / relative).is_dir():
             _copy_tree(
                 source / relative, staging / relative,
@@ -234,6 +240,8 @@ def _collect(source: Path, staging: Path) -> dict[str, str | bytes]:
     for name in paths:
         if name.startswith("workflow/skills/"):
             continue  # Local entries were already published by the curated importer.
+        if name.startswith("workflow/v3/") or (name.startswith("workflow/") and not name.endswith(".md")):
+            continue  # Machine-only workflow contracts stay in the repository, not in thin doc releases.
         if "/agents/" in name and name not in _AGENT_METHODS:
             continue
         if name.startswith("references/community-skills/ui-ux-pro-max/") and Path(name).suffix.lower() in {".py", ".csv", ".json", ".yaml", ".yml", ".txt"}:
