@@ -5,10 +5,10 @@ description: SelfWorkflow 薄层工程引导；围绕目标、授权和证据推
 
 [兼容入口](references/public/WORKFLOW.md)
 
-规则版本：`5636fe8c58dc`
+规则版本：`394350840ce9`
 
 <!-- selfworkflow:core -->
-无需再读公共转发页。[绑定规则源](references/public/releases/5636fe8c58dcc90a50182081301904c80b817b6871d003aca3c05a6be02baadd/WORKFLOW.md)的目录为 documentRoot，目录名为 revision；子任务/续接沿用。下文文件路径相对 documentRoot（项目配置相对项目根）。
+无需再读公共转发页。[绑定规则源](references/public/releases/394350840ce9ccc980ea3f8b00db074cbd5c525a372f9853a9ecc84d3eea8028/WORKFLOW.md)的目录为 documentRoot，目录名为 revision；子任务/续接沿用。下文文件路径相对 documentRoot（项目配置相对项目根）。
 
 # SelfWorkflow
 

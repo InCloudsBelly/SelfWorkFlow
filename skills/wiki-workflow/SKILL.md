@@ -7,7 +7,7 @@ description: 指导 Agent 生成、维护、审查有来源、可理解、可实
 
 围绕读者的问题和可核实的来源写作，默认交付完整本地候选。此 Skill 可独立使用，沿用宿主已有授权和工程约束。安装或接入时参考[使用与依赖](references/start.md)。
 
-新写或实质修订 Wiki 时，按[生成流程](references/generation.md)确定问题和证据，依[正文契约](references/article-contract.md)讲清主线，再用[内容验收](references/wiki-quality.md)检验实际稿件。审查已有稿件可直接从内容验收开始。浏览按需取文，局部修订核改动及其影响。
+新写或实质修订 Wiki 时，按[生成流程](references/generation.md)确定问题和证据，依[正文契约](references/article-contract.md)讲清主线，再用[内容验收](references/wiki-quality.md)检验实际稿件。日常个人笔记、局部修订或排障补充可走**轻量维护档**（单 Agent 核对一手来源并按内容验收 4 项自检即可）；专题新建、共享发布或显式要求独立 Review 时走**严肃发布档**并履行目标协议。审查已有稿件可直接从内容验收开始。浏览按需取文，局部修订核改动及其影响。
 
 按约定的读者、范围和用途写作。默认交付**原理与实现详解**，讲清机制、必要推导、实现契约和边界。明确选用或 DocHub 默认采用**使用与排障指南**时，按[指南规则](references/operations-guide.md)生成或增量维护。既有稿件保留已选用途、有效正文和旧入口。明确需要两套时分别完整交付并互链。
 

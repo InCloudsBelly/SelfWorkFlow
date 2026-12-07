@@ -17,7 +17,7 @@ $$
 
 其中 $n$ 为样本数，$x_i$ 为第 $i$ 个样本值，$w_i$ 为无量纲非负权重，且 $\sum_i w_i>0$；结果与 $x_i$ 单位相同。再说明提高某个权重会增加该样本的影响；是否还需边界例由该页机制决定，不将此例套到不满足条件的实现。
 
-## 图形学记号
+## 图形学记号（仅图形／渲染专题适用）
 
 - 按量的实际含义选用该专题的常见记号。几何中可用 $p$ 表示点、$\mathbf n$ 表示法线。光照推导常用 $L$ 表示辐亮度、$E$ 表示辐照度、$f_r$ 表示 BRDF，入射和出射方向用 $\omega_i$、$\omega_o$ 并说明朝向。工程量用能读出用途的记号，首次说明类型、单位或无量纲属性，以及对应的源码标识。 [PBRT 辐射度](https://pbr-book.org/4ed/Radiometry,_Spectra,_and_Color/Radiometry) · [PBRT 表面反射](https://pbr-book.org/4ed/Radiometry,_Spectra,_and_Color/Surface_Reflection)
 - 跨空间、深度编码或帧使用描述性标记，例如 $p_{\mathrm{world}}$、$z_{\mathrm{device}}$、$L_{\mathrm{hist}}$。变换写明来源和目标，例如 $M_{\mathrm{world}\to\mathrm{clip}}$，并按实际实现说明行或列向量、乘法次序及相关透视除法。 [PBRT 变换](https://pbr-book.org/4ed/Geometry_and_Transformations/Transformations) · [DirectXMath 矩阵约定](https://learn.microsoft.com/en-us/windows/win32/api/directxmath/ns-directxmath-xmmatrix)
