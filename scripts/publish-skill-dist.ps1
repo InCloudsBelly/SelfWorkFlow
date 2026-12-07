@@ -56,7 +56,7 @@ $selected = New-Object System.Collections.Generic.List[string]
 $selected.Add($currentRev)
 
 if ($existingRef -and (-not $Prune)) {
-    $existingEntries = @(git -C $repoRoot ls-tree --name-only $existingRef -- "references/public/releases" 2>$null)
+    $existingEntries = @(git -C $repoRoot ls-tree --name-only $existingRef -- "references/public/releases/" 2>$null)
     foreach ($entry in $existingEntries) {
         $name = Split-Path -Leaf $entry
         if ($name -match '^[0-9a-f]{64}$' -and (-not $selected.Contains($name))) {
