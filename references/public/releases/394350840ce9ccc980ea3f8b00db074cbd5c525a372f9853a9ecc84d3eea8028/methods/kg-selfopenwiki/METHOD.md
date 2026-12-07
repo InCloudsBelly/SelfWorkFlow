@@ -1,6 +1,6 @@
 ---
 name: kg-selfopenwiki
-description: 已选 SelfWiki 后读取/提议/更新/恢复/绑定/浏览个人Wiki，或Relay/代理/iframe预览加载、空白、静态脚本403的知识查询；另选后端时服从。普通代码/Markdown/Obsidian不触发。
+description: 已选 SelfWiki 后读取、提议、更新、恢复、绑定或浏览个人 Wiki；另选后端时服从。普通代码、Markdown 或 Obsidian 不触发。
 ---
 
 # SelfOpenWiki 可选后端接线

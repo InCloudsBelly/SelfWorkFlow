@@ -14,7 +14,7 @@
 - [implement](matt-pocock/implement/METHOD.md)：Implement a piece of work based on a spec or set of tickets.
 - [implement-spec](implement-spec/METHOD.md)：仓库实施中，用户明确选用，或主 Agent 判断目标明确、多个独立验收且低写冲突的工作包具有并行/上下文隔离收益时使用。已有领域分工不叠加；小任务、单票、高耦合、仅规划或审查不自动触发，维护/审查技能本身不触发。
 - [json-canvas](json-canvas/METHOD.md)：仅在明确创建或编辑 JSON Canvas、.canvas 文件或 Obsidian 画布产物时使用。泛称流程图/脑图、Mermaid、HTML/FCanvas、PNG/SVG、静态科学图和聊天内可视化不触发。
-- [kg-selfopenwiki](kg-selfopenwiki/METHOD.md)：已选 SelfWiki 后读取/提议/更新/恢复/绑定/浏览个人Wiki，或Relay/代理/iframe预览加载、空白、静态脚本403的知识查询；另选后端时服从。普通代码/Markdown/Obsidian不触发。
+- [kg-selfopenwiki](kg-selfopenwiki/METHOD.md)：已选 SelfWiki 后读取、提议、更新、恢复、绑定或浏览个人 Wiki；另选后端时服从。普通代码、Markdown 或 Obsidian 不触发。
 - [knowledge-backend](knowledge-backend/METHOD.md)：衔接用户要求的知识操作与所选后端，内容指导按需参考；普通代码、临时记录或泛化知识词不自动触发写作、协作或发布流程。
 - [obsidian-bases](obsidian-bases/METHOD.md)：在创建或编辑 Obsidian Bases/.base 文件、或明确为 Obsidian 笔记建立可筛选表格/卡片视图时使用。Excel/CSV、SQL、Redmine 表格、普通 Markdown、C++ base class 和未指定后端的知识库不触发。
 - [obsidian-markdown](obsidian-markdown/METHOD.md)：在创建或编辑 Obsidian/vault 笔记及其 wikilinks、callouts、embeds、properties 时使用。普通 Markdown、README、SKILL.md、通用 YAML frontmatter 或仅提及 Obsidian 不触发。
