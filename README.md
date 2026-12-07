@@ -207,16 +207,16 @@ if (-not (Test-Path -LiteralPath '.venv')) { py -3 -m venv .venv }
 
 该步骤成功后再生成。来源路径缺失、Gitlink / hash 不符或含本地修改时，应先核对锁文件与实际差异，保留已有修改；不直接切到上游最新版本或绕过校验。
 
-上下文方法的维护来源固定在 `dependencies/upstream/context-engineering` submodule；仅研究/升级时按[来源记录](workflow/references/context-efficiency.md)初始化与核对。运行端使用 SelfWorkflow 的[按需压缩与恢复规则](workflow/modules/context.md)，不加载整个上游 Skill 集；普通消费和文档生成不依赖该研究来源已初始化。效果验证按需读取，不增加常驻摘要或评测流程。
+上下文方法的上游固定 commit URL 与 SHA-256 溯源记录在[来源记录](workflow/references/context-efficiency.md)，不再维护本地 submodule 或 lock 文件。运行端使用 SelfWorkflow 的[按需压缩与恢复规则](workflow/modules/context.md)，不加载整个上游 Skill 集；效果验证按需读取，不增加常驻摘要或评测流程。
 
 规则、方法、来源锁或随包资源变化后，在根目录执行生成与检查：
 
 ```powershell
 .venv/Scripts/python.exe -m selfworkflow.cli skill sync --repository .
-.venv/Scripts/python.exe -m selfworkflow.cli skill check --repository .
+.venv/Scripts/python.exe -m selfworkflow.cli skill check --repository . --current-only
 ```
 
-同步从同一内容快照生成入口和两棵完整 release；检查核对源文、副本、引用与保留版本。源码、根入口、生成副本和完整新 release 一起交付；不手改生成文件或改删旧 revision。常驻入口和本次命中加载链的字符增量、触发与复用规则，也须完成紧凑性审查。
+同步从同一内容快照生成入口、`skills/selfworkflow/references/public/releases/` 下的单一完整 release 及 `public/WORKFLOW.md` 兼容指针；检查核对源文、副本、引用与当前候选（复查全部历史版本时省略 `--current-only`）。源码、根入口、生成副本和完整新 release 一起交付；不手改生成文件或改删旧 revision。常驻入口和本次命中加载链的字符增量、触发与复用规则，也须完成紧凑性审查。
 
 可按改动范围运行现有 Python 检查；完整测试入口为：
 

@@ -118,7 +118,8 @@ discriminator。验证失败不降级、不换 provider，也不把 legacy 能�
 
 需要专项规则时先调用 `openwiki_list_skills`，只选实时返回且 verified 的专项 Skill。
 
-- 通用个人 Wiki 使用 `self-openwiki` 规则；仅在 UE/C++ 等匹配项目专题中按需启用 `kg-c7-project-wiki` 作为领域专项 Skill，不将其硬绑定为所有个人 Wiki 的强制前置。
+- `kg-c7-project-wiki` 永远第一且唯一，由个人适配层自动加入；`self-openwiki` 是其后的
+  个人补丁 Skill，专项 Skill 再按请求顺序追加。
 - 专项 Skill 有序、无重复；不得借提示词覆盖安全、来源、归档、Review 或发布硬规则。
 - 以响应中的实际 selected Skills、package hash 和 aggregate hash 为准。
 
@@ -210,7 +211,10 @@ candidate。展示 byte/hash/diff 和影响范围，已有维护授权覆盖且�
 5. 缺少或不匹配的 Viewer contract 时标记 `unverified` 并停止；不猜测路径、不调用
    `.work/openwiki/dist/cli.js visualize`，也不切换到其他 Wiki。
 
-仅在用户明确选择 SelfWiki（或已有绑定）时，先读 status、核对 `knowledge.read.safe` 后通过 `openwiki_read` 列目录和读取正式 Wiki 页面；不因加载 `knowledge` profile 自动推定 SelfWiki。缺少该能力时报告 `unverified`；不能读取 Agent 自己的 Markdown 文档或静默使用 `legacy_provider`。内容的语义验证状态仍按读取证据报告。
+当 `knowledge` profile 已加载且用户说“总结/整理 Wiki”时，默认目标同样是 SelfWiki。
+必须先读 status，核对 `knowledge.read.safe` 后通过 `openwiki_read` 列目录和读取
+正式 Wiki 页面。缺少该能力时报告 `unverified`；不能读取 Agent 自己的 Markdown
+文档或静默使用 `legacy_provider`。内容的语义验证状态仍按读取证据报告。
 
 ## 快速自检
 

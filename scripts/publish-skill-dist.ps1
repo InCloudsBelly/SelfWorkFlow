@@ -4,6 +4,7 @@ param(
     [string]$Branch = "skill-dist",
     [string]$Remote = "origin",
     [int]$KeepReleases = 3,
+    [switch]$Prune,
     [switch]$Push
 )
 
@@ -40,9 +41,34 @@ if ($currentRev -ne $publicRev) {
     throw "Revision mismatch between SKILL.md ($currentRev) and public/WORKFLOW.md ($publicRev)"
 }
 
-# Collect recent published revisions from git history of skills/selfworkflow/SKILL.md
+git -C $repoRoot show-ref --verify --quiet "refs/heads/$Branch"
+$hasLocal = ($LASTEXITCODE -eq 0)
+git -C $repoRoot show-ref --verify --quiet "refs/remotes/$Remote/$Branch"
+$hasRemote = ($LASTEXITCODE -eq 0)
+$existingRef = if ($hasLocal) { "refs/heads/$Branch" } elseif ($hasRemote) { "refs/remotes/$Remote/$Branch" } else { $null }
+
+# Collect releases to publish:
+# - Always include current bound revision.
+# - By default (without -Prune), preserve EVERY release already published on $Branch
+#   so in-flight tasks bound to older skill-dist revisions never break.
+# - Only when -Prune is explicitly passed, trim to the latest $KeepReleases revisions.
 $selected = New-Object System.Collections.Generic.List[string]
 $selected.Add($currentRev)
+
+if ($existingRef -and (-not $Prune)) {
+    $existingEntries = @(git -C $repoRoot ls-tree --name-only $existingRef -- "references/public/releases" 2>$null)
+    foreach ($entry in $existingEntries) {
+        $name = Split-Path -Leaf $entry
+        if ($name -match '^[0-9a-f]{64}$' -and (-not $selected.Contains($name))) {
+            $revDir = Join-Path $releasesSrc $name
+            if (Test-Path -LiteralPath $revDir) {
+                $selected.Add($name)
+            } else {
+                throw "Published revision $name on $existingRef is missing from $releasesSrc; refusing to drop an in-flight revision without -Prune."
+            }
+        }
+    }
+}
 
 $commits = @(git -C $repoRoot log -n 40 --format="%H" -- "skills/selfworkflow/SKILL.md")
 foreach ($c in $commits) {
@@ -57,7 +83,8 @@ foreach ($c in $commits) {
     }
 }
 
-Write-Output "Selected releases ($($selected.Count)/$KeepReleases):"
+$modeLabel = if ($Prune) { "prune=$KeepReleases" } else { "additive-preserve" }
+Write-Output "Selected releases ($($selected.Count), mode=$modeLabel):"
 foreach ($r in $selected) { Write-Output "  - $r" }
 
 # Validate selected releases with selfworkflow.documents
@@ -92,10 +119,6 @@ $wtDir = Join-Path "C:\Windows\Temp" ("sw-dist-" + [guid]::NewGuid().ToString("N
 if (-not (Test-Path -LiteralPath "C:\Windows\Temp")) {
     $wtDir = Join-Path $env:TEMP ("sw-dist-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 }
-git -C $repoRoot show-ref --verify --quiet "refs/heads/$Branch"
-$hasLocal = ($LASTEXITCODE -eq 0)
-git -C $repoRoot show-ref --verify --quiet "refs/remotes/$Remote/$Branch"
-$hasRemote = ($LASTEXITCODE -eq 0)
 
 try {
     if ($hasLocal) {

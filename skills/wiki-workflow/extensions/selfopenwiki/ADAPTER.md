@@ -10,6 +10,7 @@ MCP 状态校验、安全读取、六阶段个人发布（`begin/submit_plan/nex
 
 - 读取不要求发布能力，也不创建更新事务；后端不可用仍可做已授权的独立研究或本地候选，不能静默换协议、provider 或 Wiki，也不要直接复制稿件进正式根。
 - 正式发布须走 `kg-selfopenwiki` 规定的候选、独立审查回执与 CAS 链路；仅 `status: complete` 且 `published: true` 时报正式完成。
+- 通用本地 Wiki（`wiki-workflow`）不要求 `kg-c7-project-wiki`；但当前 SelfOpenWiki v2 MCP 运行时（`personal-skill-adapter.ts`）仍按兼容清单固定绑定 `["kg-c7-project-wiki", "self-openwiki"]` 基础 Skill 组合，变更该绑定须同步更新运行时与兼容清单，不得单改 Skill 文本。
 
 ## Viewer 图式排版
 
