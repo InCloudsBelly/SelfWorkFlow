@@ -56,15 +56,18 @@ $selected = New-Object System.Collections.Generic.List[string]
 $selected.Add($currentRev)
 
 if ($existingRef -and (-not $Prune)) {
-    $existingEntries = @(git -C $repoRoot ls-tree --name-only $existingRef -- "references/public/releases/" 2>$null)
-    foreach ($entry in $existingEntries) {
-        $name = Split-Path -Leaf $entry
-        if ($name -match '^[0-9a-f]{64}$' -and (-not $selected.Contains($name))) {
-            $revDir = Join-Path $releasesSrc $name
-            if (Test-Path -LiteralPath $revDir) {
-                $selected.Add($name)
-            } else {
-                throw "Published revision $name on $existingRef is missing from $releasesSrc; refusing to drop an in-flight revision without -Prune."
+    $distCommits = @(git -C $repoRoot log --format="%H" $existingRef 2>$null)
+    foreach ($dc in $distCommits) {
+        $existingEntries = @(git -C $repoRoot ls-tree --name-only $dc -- "references/public/releases/" 2>$null)
+        foreach ($entry in $existingEntries) {
+            $name = Split-Path -Leaf $entry
+            if ($name -match '^[0-9a-f]{64}$' -and (-not $selected.Contains($name))) {
+                $revDir = Join-Path $releasesSrc $name
+                if (Test-Path -LiteralPath $revDir) {
+                    $selected.Add($name)
+                } else {
+                    throw "Published revision $name from $Branch commit $dc is missing from $releasesSrc; refusing to drop an in-flight revision without -Prune."
+                }
             }
         }
     }
