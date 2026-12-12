@@ -3,7 +3,12 @@ param(
     [Parameter(Mandatory = $true)][string]$Output
 )
 $ErrorActionPreference = "Stop"
-$value = Get-Content -LiteralPath $Evidence -Raw -Encoding UTF8 | ConvertFrom-Json
+$raw = Get-Content -LiteralPath $Evidence -Raw -Encoding UTF8
+# Windows PowerShell may unwrap a single-element array during conversion.
+if ($raw -notmatch '^\s*\{') {
+    throw "SelfWorkFlow: invalid-scenario-evidence"
+}
+$value = ConvertFrom-Json -InputObject $raw
 $record = [ordered]@{
     schemaVersion = 1
     runId = $value.runId
@@ -15,8 +20,13 @@ $record = [ordered]@{
     inputRunHash = $value.inputRunHash
     resultHash = $value.resultHash
 }
-if ($null -ne $value.scenarioId -or $null -ne $value.workerScenarioHash) {
-    if ([string]::IsNullOrWhiteSpace($value.scenarioId) -or $value.workerScenarioHash -cnotmatch '^sha256:[0-9a-f]{64}$') {
+if ($value.PSObject.Properties['scenarioId'] -or $value.PSObject.Properties['workerScenarioHash']) {
+    # Count Unicode code points like Python, including IDs with surrogate pairs.
+    if ($value.scenarioId -isnot [string] -or
+        $value.workerScenarioHash -isnot [string] -or
+        [string]::IsNullOrWhiteSpace($value.scenarioId) -or
+        [System.Text.Encoding]::UTF32.GetByteCount($value.scenarioId) -gt (128 * 4) -or
+        $value.workerScenarioHash -cnotmatch '\Asha256:[0-9a-f]{64}\z') {
         throw "SelfWorkFlow: invalid-scenario-evidence"
     }
     $record["scenarioId"] = $value.scenarioId

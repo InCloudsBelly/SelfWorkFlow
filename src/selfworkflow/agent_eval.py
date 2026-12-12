@@ -12,6 +12,7 @@ from uuid import uuid4
 
 import yaml
 from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError, ValidationError
 
 
 class AgentEvalError(RuntimeError):
@@ -196,9 +197,10 @@ def run_eval(arguments: argparse.Namespace) -> Path:
     result = json.loads(result_bytes)
     Draft202012Validator(schema).validate(result)
     if (
-        result["model"] != arguments.model
-        or result["reasoningEffort"] != arguments.reasoning_effort
-        or (case_id is not None and result["scenarioId"] != case_id)
+        not isinstance(result, dict)
+        or result.get("model") != arguments.model
+        or result.get("reasoningEffort") != arguments.reasoning_effort
+        or (case_id is not None and result.get("scenarioId") != case_id)
     ):
         raise AgentEvalError
     evidence = {
@@ -246,7 +248,7 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     try:
         path = run_eval(_parser().parse_args(argv))
-    except (AgentEvalError, OSError, ValueError, json.JSONDecodeError):
+    except (AgentEvalError, OSError, ValueError, SchemaError, ValidationError):
         print("SelfWorkFlow: agent-eval-failed", file=sys.stderr)
         return 30
     print(path)

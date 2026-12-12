@@ -13,11 +13,24 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AgentEvalRunnerTests(unittest.TestCase):
-    def _run(self, scenario_text, timeout=5):
+    def _run(self, scenario_text, timeout=5, *, schema=None, response=None):
         with tempfile.TemporaryDirectory() as temporary:
             temporary_root = Path(temporary)
             scenario = temporary_root / "scenario.yaml"
             scenario.write_bytes(scenario_text.encode("utf-8"))
+            schema_path = ROOT / "schemas/agent-eval-result.schema.json"
+            if schema is not None:
+                schema_path = temporary_root / "schema.json"
+                schema_path.write_text(json.dumps(schema), encoding="utf-8")
+            agent = ROOT / "tests/fixtures/agent-eval/fake-agent.py"
+            if response is not None:
+                agent = temporary_root / "agent.py"
+                agent.write_text(
+                    "from pathlib import Path\nimport sys\n"
+                    "output = Path(sys.argv[sys.argv.index('--output-last-message') + 1])\n"
+                    f"output.write_bytes({json.dumps(response).encode()!r})\n",
+                    encoding="utf-8",
+                )
             output = temporary_root / "output"
             result = subprocess.run(
                 [
@@ -25,11 +38,11 @@ class AgentEvalRunnerTests(unittest.TestCase):
                     "-m",
                     "selfworkflow.agent_eval",
                     "--agent-command",
-                    str(ROOT / "tests/fixtures/agent-eval/fake-agent.py"),
+                    str(agent),
                     "--scenario",
                     str(scenario),
                     "--schema",
-                    str(ROOT / "schemas/agent-eval-result.schema.json"),
+                    str(schema_path),
                     "--output-root",
                     str(output),
                     "--timeout-seconds",
@@ -64,6 +77,15 @@ class AgentEvalRunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 30)
         self.assertIsNone(evidence)
         self.assertEqual(result.stderr, "SelfWorkFlow: agent-eval-failed\n")
+
+    def test_result_identity_and_schema_errors_use_the_standard_failure(self):
+        missing_id = {"model": "gpt-5.6-sol", "reasoningEffort": "xhigh"}
+        cases = (({}, missing_id), ({}, []), (None, missing_id), ({"type": "bad"}, {}))
+        for schema, response in cases:
+            with self.subTest(schema=schema, response=response):
+                result, _ = self._run("id: fixture\ninput: Check.\n", schema=schema, response=response)
+                self.assertEqual(result.returncode, 30, result.stderr)
+                self.assertEqual(result.stderr, "SelfWorkFlow: agent-eval-failed\n")
 
     def test_named_case_keeps_the_answer_and_criteria_out_of_the_worker_input(self):
         # The fake agent returns invalid JSON if this canary reaches the prompt.
@@ -106,6 +128,59 @@ class AgentEvalRunnerTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 30)
                 self.assertEqual(result.stderr, "SelfWorkFlow: agent-eval-failed\n")
+
+
+class AgentEvalImportTests(unittest.TestCase):
+    def _import_evidence(self, fields):
+        with tempfile.TemporaryDirectory() as temporary:
+            evidence = Path(temporary) / "evidence.json"
+            output = Path(temporary) / "summary.json"
+            payload = {"runId": "fixture", **fields} if isinstance(fields, dict) else fields
+            evidence.write_text(json.dumps(payload), encoding="utf-8")
+            result = subprocess.run(
+                [
+                    "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    str(ROOT / "scripts/import-agent-eval.ps1"),
+                    "-Evidence", str(evidence), "-Output", str(output),
+                ],
+                capture_output=True,
+            )
+            return result, json.loads(output.read_bytes()) if output.exists() else None
+
+    def test_import_rejects_invalid_scenario_fields_before_writing(self):
+        digest = "sha256:" + "a" * 64
+        cases = (
+            (123, digest),
+            ("fixture", [digest]),
+            (None, None),
+            ("x" * 129, digest),
+            ("fixture", digest + "\n"),
+        )
+        for case_id, worker_hash in cases:
+            with self.subTest(case_id=case_id, worker_hash=worker_hash):
+                result, summary = self._import_evidence(
+                    {"scenarioId": case_id, "workerScenarioHash": worker_hash}
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"invalid-scenario-evidence", result.stderr)
+                self.assertIsNone(summary)
+
+    def test_import_requires_one_evidence_object(self):
+        item = {"scenarioId": "fixture", "workerScenarioHash": "sha256:" + "a" * 64}
+        for payload in ([item], [item, {"scenarioId": "other", "workerScenarioHash": "bad"}]):
+            with self.subTest(payload=payload):
+                result, summary = self._import_evidence(payload)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"invalid-scenario-evidence", result.stderr)
+                self.assertIsNone(summary)
+
+    def test_import_preserves_named_and_legacy_evidence(self):
+        named = {"scenarioId": "\U0001f600" * 128, "workerScenarioHash": "sha256:" + "a" * 64}
+        for fields in (named, {}):
+            with self.subTest(fields=fields):
+                result, summary = self._import_evidence(fields)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual({key: summary[key] for key in named if key in summary}, fields)
 
 
 if __name__ == "__main__":
