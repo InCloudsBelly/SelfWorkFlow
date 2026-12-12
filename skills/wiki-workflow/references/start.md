@@ -1,6 +1,6 @@
 # 使用与依赖
 
-将完整 `wiki-workflow` 目录交给支持 `SKILL.md` 的宿主；可从维护仓库 clone 后复制该目录到宿主的 Skill 目录，或直接使用仓库中的入口。保留 `references` 和 `extensions`，不要只复制入口。该包只有流程规范与引用资料，无需生成器、npm、Python 虚拟环境或 submodule。
+将完整 `wiki-workflow` 目录交给支持 `SKILL.md` 的宿主；可从维护仓库 clone 后复制该目录到宿主的 Skill 目录，或直接使用仓库中的入口。保留 `references` 和 `extensions`，不要只复制入口。该包只有流程规范与引用资料，无需生成器、npm、Python 虚拟环境或 submodule。个人 Wiki 的中文人类页按[中文编辑规则](chinese-editing.md)使用随包的 Humanizer-zh 原文。独立分发时保留其中的 MIT 许可。
 
 首次可请求：“基于这些资料整理某功能的原理、实现和细节 Wiki，先交付完整候选。”默认沿用完整技术 Wiki 质量标准。需要指南时可请求：“保留现有原理文，另补一套能查不生效问题的操作指南。”也可明确要求双套。DocHub 默认交付使用／排障稿；需要原理全文时明确指定，已绑定用途的稿件修复沿用原用途。目标和来源已明确时直接执行，不追加固定问卷。
 

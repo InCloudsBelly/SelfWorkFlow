@@ -1,6 +1,6 @@
 # SelfOpenWiki
 
-本目录是 SelfWorkflow 的可选 Wiki 实现。两个上游 submodule 由 SelfWorkflow
+本目录是 SelfWorkflow 的可选 Wiki 实现。三个上游 submodule 由 SelfWorkflow
 根 `.gitmodules` 持有，自有 MCP、配置与个人覆写规则保持原相对布局。
 统一入口为源仓库根 `Manage_SelfWorkFlow_Wiki.bat`；可迁移知识目录遵循
 [WIKI_LAYOUT.md](WIKI_LAYOUT.md)。以下独立工具说明供模块构建与维护参考，
@@ -11,7 +11,13 @@ the official OpenWiki source. The knowledge-production path remains the
 unmodified, pinned Git submodule at `upstream/openwiki`; the local visualizer
 is the separately pinned `zxh_wiki_viewer` fork at
 `visualizer/zxh_wiki_viewer`. SelfOpenWiki-owned integration, MCP, Agent Skill,
-configuration, and build logic live outside both submodules.
+configuration, and build logic live outside these submodules.
+
+## 中文文章编辑
+
+个人 Wiki 技术文章按完整问题组织，每篇都有独立的人类页与配套的 Agent 契约。中文人类页先写清机制与边界，再按[中文编辑规则](../../../skills/wiki-workflow/references/chinese-editing.md)使用 op7418/Humanizer-zh。仅编辑文字，保留技术条件与证据。离线副本随 Wiki 工作流分发，读取和发布服务无需加载此 Skill。
+
+维护时在仓库根运行 `git submodule update --init -- extensions/knowledge/selfopenwiki/upstream/Humanizer-zh`，再用 `python extensions/knowledge/selfopenwiki/scripts/bundle-humanizer.py` 比对父仓库固定版本、上游正文、MIT 许可和随包副本。升级须先审阅变更并更新父仓库 gitlink，再用 `--write` 刷新副本，按仓库维护流程同步并核验文档。
 
 ## Quick links
 
@@ -21,6 +27,7 @@ configuration, and build logic live outside both submodules.
 - [OpenWiki v2 integration design](docs/specs/2026-09-10-selfopenwiki-v2-openwiki-integration-design.md)
 - [OpenWiki v2 test design](docs/testing/2026-09-10-selfopenwiki-v2-test-design.md)
 - [OpenWiki v2 implementation plan](docs/plans/2026-09-10-selfopenwiki-v2-implementation-plan.md)
+- [Humanizer-zh 中文编辑 Skill](upstream/Humanizer-zh)
 - [Official OpenWiki submodule](upstream/openwiki)
 - [Personal visualizer submodule](visualizer/zxh_wiki_viewer)
 

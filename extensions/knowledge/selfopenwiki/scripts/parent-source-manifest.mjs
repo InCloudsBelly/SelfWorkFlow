@@ -30,6 +30,7 @@ const ALLOWED_ROOTS = [
   "self-openwiki/",
   "test/",
   "upstream/openwiki",
+  "upstream/Humanizer-zh",
   "visualizer/",
 ];
 const LAYERS = ["head", "index", "worktree"];

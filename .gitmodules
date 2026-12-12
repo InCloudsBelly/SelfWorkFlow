@@ -31,3 +31,6 @@
 [submodule "dependencies/upstream/scientific-agent-skills"]
 	path = dependencies/upstream/scientific-agent-skills
 	url = https://github.com/K-Dense-AI/scientific-agent-skills.git
+[submodule "extensions/knowledge/selfopenwiki/upstream/Humanizer-zh"]
+	path = extensions/knowledge/selfopenwiki/upstream/Humanizer-zh
+	url = https://github.com/op7418/Humanizer-zh.git

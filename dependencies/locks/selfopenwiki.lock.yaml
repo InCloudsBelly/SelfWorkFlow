@@ -3,6 +3,12 @@ id: selfopenwiki
 moduleRoot: extensions/knowledge/selfopenwiki
 runtimeProfiles: [knowledge]
 sourceImport: extensions/knowledge/selfopenwiki/source-import.json
+writingSkill:
+  id: humanizer-zh
+  path: extensions/knowledge/selfopenwiki/upstream/Humanizer-zh
+  url: https://github.com/op7418/Humanizer-zh.git
+  revisionSource: parent-gitlink
+  bundle: skills/wiki-workflow/references/humanizer-zh.md
 upstreams:
   - id: openwiki
     path: extensions/knowledge/selfopenwiki/upstream/openwiki

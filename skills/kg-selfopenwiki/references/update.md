@@ -39,10 +39,10 @@ revision 冲突先刷新并比较受影响页面。主题、来源和结果未�
 按以下顺序推进，每个 PageJob 循环步骤 3–5。
 
 1. `openwiki_begin`：由 adapter 注入 status 已绑定的 `wikiRoot`，绑定 Wiki revision、Skill 和 upstream revision。传入不同根必须拒绝。
-2. `openwiki_submit_plan`：只提交页面/删除计划，生成持久化队列。新增页先查入口和主题导航，规划从 `quickstart.md` 可达的链路，可经主题索引。手工导航页须列为 PageJob。
+2. `openwiki_submit_plan`：只提交页面/删除计划，生成持久化队列。新增页先查入口和主题导航，规划从 `quickstart.md` 可达的链路，可经主题索引。手工导航页须列为 PageJob。按读者要解决的完整问题分篇。个人 Wiki 每篇技术文章须有原路径和对应的 `agent/<原路径>`。计划列齐需要写入的路径，已有配对未改动的一侧可原样复用。范围内旧文章缺配对时纳入补齐计划，若超出授权则报告缺口。纯导航与共享来源无需复制。
 3. `openwiki_next_page`：一次一个 PageJob；Writer 只写返回的 candidate package 分配路径。
 4. `openwiki_inspect_page_claims`：修改或撤回已有 Claim 前读取绑定页面的完整 Claim 集，不猜 Claim、证据或 hash。
-5. `openwiki_submit_page`：提交候选页面与 sparse Claim decisions；不写正式 Wiki。不能覆盖已 accepted 的不同 payload。双轨页按同一 revision 核对两侧，纯文案改动只提交实际改动页，涉及共享事实或配对关系变更时两页同批发布；新增伴生页须由原人类页以普通 Markdown 链接指向以确保可达。
+5. `openwiki_submit_page`：提交候选页面与 sparse Claim decisions；不写正式 Wiki。不能覆盖已 accepted 的不同 payload。中文人类页先按[中文编辑规则](../../wiki-workflow/references/chinese-editing.md)编辑并复核。技术文章按同一 revision 核对两侧，纯文案改动只提交实际改动页，涉及共享事实或配对关系变更时两页同批发布；新增伴生页须由原人类页在需要核对实现的段落以普通 Markdown 链接指向。若本页找不到真实的查证场景且后端要求正文链接，记录可达性冲突，不能虚构证据或放置全局切换入口。
 6. `openwiki_finish`：按 candidate receipt → 独立 Review receipt → C7 CAS publish 推进；只接受真实绑定字段，不自行补算 C7-owned hash。
 
 导航范围不足会在建 C7 候选前拒绝。未接受的计划可在同一 run 更正重交。候选完成后验证实际链接和页面可达性。已接受队列冻结，扩围走授权与恢复，导航 Claims 漂移也须经候选处理。

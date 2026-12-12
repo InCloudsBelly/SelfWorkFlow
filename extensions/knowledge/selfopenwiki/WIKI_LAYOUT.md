@@ -9,7 +9,7 @@
   README.md              阅读入口、主题目录、适用版本与导入说明
   quickstart.md          可选的入门页
   <主题目录>/*.md        正式知识正文（人类可读页）
-  agent/<主题目录>/*.md  可选的 Agent 伴生契约页（与原页同路径镜像、普通 Markdown 链接可达）
+  agent/<主题目录>/*.md  每篇技术文章必需的 Agent 伴生契约页（按原路径镜像，正文按需链接源码证据）
   .claims/<页面路径>.json 长期 Claim、证据与正文版本绑定
   sources/*.md           可分享的来源说明、仓库/版本与相对路径
   .gitignore             仅排除本机运行产物

@@ -74,14 +74,20 @@ test("async module verification preserves exact hashes and detects fresh nested 
   const nested = fixture();
   try {
     git(root, ["-c", "protocol.file.allow=always", "submodule", "add", nested, "upstream/openwiki"]);
+    git(root, ["-c", "protocol.file.allow=always", "submodule", "add", nested, "upstream/Humanizer-zh"]);
     git(root, ["commit", "-am", "nested fixture"]);
     const verify = () => sourceManifest.computeModuleSourceManifest(root);
     const baseline = await verify();
     assert.deepEqual(baseline, sourceManifest.computeModuleSourceManifestSync(root));
+    writeFileSync(join(root, "upstream/Humanizer-zh/docs/guide.md"), "editing rules changed\n", "utf8");
+    const editingChange = await verify();
+    assert.notEqual(editingChange.hash, baseline.hash);
+    assert.deepEqual(editingChange, sourceManifest.computeModuleSourceManifestSync(root));
+
     writeFileSync(join(root, "upstream/openwiki/docs/guide.md"), "changed\n", "utf8");
     writeFileSync(join(root, "docs/new.md"), "untracked\n", "utf8");
     const changed = await verify();
-    assert.notEqual(changed.hash, baseline.hash);
+    assert.notEqual(changed.hash, editingChange.hash);
     assert.deepEqual(changed, sourceManifest.computeModuleSourceManifestSync(root));
     git(root, ["add", "docs/new.md"]);
     assert.equal((await verify()).hash, changed.hash);

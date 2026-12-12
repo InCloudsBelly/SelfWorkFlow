@@ -179,6 +179,7 @@ class SubmoduleProfileTests(unittest.TestCase):
                 _git(parent / relative, "checkout", "--detach", first)
             wiki_paths = (
                 "extensions/knowledge/selfopenwiki/upstream/openwiki",
+                "extensions/knowledge/selfopenwiki/upstream/Humanizer-zh",
                 "extensions/knowledge/selfopenwiki/visualizer/zxh_wiki_viewer",
             )
             for relative in wiki_paths:

@@ -14,6 +14,8 @@ class WikiSubmoduleProfileTests(unittest.TestCase):
         self.assertEqual(extra, (
             ("git", "submodule", "sync", "--", "extensions/knowledge/selfopenwiki/upstream/openwiki"),
             ("git", "submodule", "update", "--init", "--", "extensions/knowledge/selfopenwiki/upstream/openwiki"),
+            ("git", "submodule", "sync", "--", "extensions/knowledge/selfopenwiki/upstream/Humanizer-zh"),
+            ("git", "submodule", "update", "--init", "--", "extensions/knowledge/selfopenwiki/upstream/Humanizer-zh"),
             ("git", "submodule", "sync", "--", "extensions/knowledge/selfopenwiki/visualizer/zxh_wiki_viewer"),
             ("git", "submodule", "update", "--init", "--", "extensions/knowledge/selfopenwiki/visualizer/zxh_wiki_viewer"),
         ))

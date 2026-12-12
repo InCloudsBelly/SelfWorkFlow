@@ -6,7 +6,7 @@
 2. 调用 `openwiki_read {}` 取得正式页面目录和 revision；按问题选页面，再用 `paths` 与 `expectedWikiRevision` 分批读取正文。单批 1–32 页，每页最多 256 KiB，合计最多 1 MiB；只读取目录列出的正式根内 Markdown。
 3. 引用返回的 `sourceId/revision/contentHash/verificationStatus`。`unverified` 表示内容语义尚未重新验证；正文和 Claims 不能证明新机器上的来源已验证。空页面不用于总结，revision 冲突先刷新目录再选择。
 
-遇到双轨专题，按 frontmatter 与目录核对配对。定位实现和维护约束时优先按完整 `agent/<topic>/<page>.md` 读取伴生页，理解原理和边界时读取人类页。核对两侧时使用同一个 `expectedWikiRevision`。传给 `paths` 的始终是目录列出的完整 Markdown 路径。读取返回整页，再按所需锚点定位。未配对时使用已有正文和来源。
+个人 Wiki 的技术文章按 frontmatter 与目录核对配对。定位实现和维护约束时优先按完整 `agent/<topic>/<page>.md` 读取伴生页，理解原理和边界时读取人类页。核对两侧时使用同一个 `expectedWikiRevision`。传给 `paths` 的始终是目录列出的完整 Markdown 路径。读取返回整页，再按所需锚点定位。遇到历史缺对时报告缺口，仍可读取已存在的正文和来源。不要猜测路径或在只读任务中补写页面。
 
 此路径不调用 provider、不创建候选或发布事务，也不加载更新六阶段、Writer Skill 或完整 MCP 契约。缺读取能力报告 `unverified`；不能以 begin/update 或显式 legacy query 代替。读取失败若需要恢复诊断，再切到 recovery 引用。
 
