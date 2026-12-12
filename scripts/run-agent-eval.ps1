@@ -8,7 +8,8 @@ param(
     [Parameter(Mandatory = $true)][string]$ReasoningEffort,
     [Parameter(Mandatory = $true)][ValidateSet("baseline", "skilled", "blind", "review")][string]$Mode,
     [string]$Skill,
-    [string]$InputRun
+    [string]$InputRun,
+    [string]$ScenarioId
 )
 $ErrorActionPreference = "Stop"
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
@@ -26,5 +27,9 @@ $arguments = @(
 )
 if ($Skill) { $arguments += @("--skill", (Resolve-Path -LiteralPath $Skill).Path) }
 if ($InputRun) { $arguments += @("--input-run", (Resolve-Path -LiteralPath $InputRun).Path) }
+if ($PSBoundParameters.ContainsKey("ScenarioId")) {
+    if ([string]::IsNullOrWhiteSpace($ScenarioId)) { throw "SelfWorkFlow: scenario-id-required" }
+    $arguments += @("--scenario-id", $ScenarioId)
+}
 & $python @arguments
 exit $LASTEXITCODE

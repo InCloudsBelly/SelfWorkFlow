@@ -3,14 +3,17 @@ import json
 from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest import mock
 
+from selfworkflow import documents, skill_bundle
 from selfworkflow.cli import main
 from selfworkflow.documents import _publication_lock, document_binding, publish_documents
+from selfworkflow.skill_bundle import _check_retained_releases
 from tests.unit.test_documents import source_tree
 
 
@@ -120,6 +123,56 @@ class SkillBundleTests(unittest.TestCase):
             self.assertNotIn("(skills/selfworkflow/", portable)
             self.assertEqual(invoke("skill", "check", "--repository", str(source))[0], 0)
 
+    def test_shared_release_is_read_once_per_operation_and_noop_sync_does_not_stage(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = repository(folder)
+            release = Path(self.sync(source)["documentRoot"])
+            for operation in ("check", "sync"):
+                with self.subTest(operation=operation), mock.patch.object(
+                    documents, "_read_release", wraps=documents._read_release,
+                ) as read, mock.patch.object(documents, "_stage_release", wraps=documents._stage_release) as stage:
+                    code, output = invoke("skill", operation, "--repository", str(source))
+                    self.assertEqual(code, 0, output)
+                    read.assert_called_once_with(release)
+                    stage.assert_not_called()
+
+    def test_compatibility_pointer_and_separate_legacy_copy_are_independently_checked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = repository(folder)
+            result = self.sync(source)
+            entry = source / "public/WORKFLOW.md"
+            legacy = entry.parent / "releases" / result["revision"]
+            shutil.copytree(result["documentRoot"], legacy)
+            (legacy / "WORKFLOW.md").write_text("Changed copy", encoding="utf-8")
+            for pointer, error in (
+                (entry.read_bytes() + b"extra", "document-entry-invalid"),
+                (documents._entry(result["revision"]).encode(), "document-release-drift"),
+            ):
+                entry.write_bytes(pointer)
+                for operation in ("check", "sync"):
+                    with self.subTest(operation=operation, error=error):
+                        code, output = invoke("skill", operation, "--repository", str(source))
+                        self.assertNotEqual(code, 0, output)
+                        self.assertIn(error, output)
+                        self.assertEqual(entry.read_bytes(), pointer)
+
+    def test_noop_sync_detects_target_drift_during_history_scan(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = repository(folder)
+            release = Path(self.sync(source)["documentRoot"])
+            target = release / "methods/example/details.md"
+            scan = skill_bundle._check_retained_releases
+
+            def drift_after_scan(*args, **kwargs):
+                scan(*args, **kwargs)
+                target.write_bytes(b"changed during scan")
+
+            with mock.patch.object(skill_bundle, "_check_retained_releases", side_effect=drift_after_scan):
+                code, output = invoke("skill", "sync", "--repository", str(source))
+            self.assertNotEqual(code, 0, output)
+            self.assertIn("document-release-drift", output)
+            self.assertEqual(target.read_bytes(), b"changed during scan")
+
     def test_sync_refreshes_the_visible_version_in_both_skill_entries(self):
         with tempfile.TemporaryDirectory() as folder:
             source = repository(folder)
@@ -196,6 +249,35 @@ class SkillBundleTests(unittest.TestCase):
             code, output = invoke("skill", "sync", "--repository", str(source))
             self.assertNotEqual(code, 0, output)
             self.assertEqual([path.read_bytes() for path in paths], before)
+
+    def test_retained_markdown_parsing_is_reused_only_within_a_scan(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            guide = b"[details](details.md)"
+            for version in (b"first", b"second"):
+                files = {"guide.md": guide, "details.md": version}
+                documents._stage_release(root / documents._revision(files), files)
+            with mock.patch.object(documents, "_prose", wraps=documents._prose) as parse:
+                for count in (1, 2):
+                    _check_retained_releases(root, "current")
+                    self.assertEqual(parse.call_args_list.count(mock.call(guide.decode())), count)
+
+    def test_reused_markdown_still_requires_target_in_each_directory_and_release(self):
+        guide = b"[details](details.md)"
+        valid = {"guide.md": guide, "details.md": b"ok"}
+        for broken in ({"guide.md": guide}, {**valid, "nested/guide.md": guide}):
+            with self.subTest(files=list(broken)), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                first = root / documents._revision(valid)
+                documents._stage_release(first, valid)
+                second = root / documents._revision(broken)
+                for name, content in broken.items():
+                    target = second / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content)
+                with mock.patch.object(Path, "iterdir", return_value=iter([first, second])):
+                    with self.assertRaisesRegex(documents.DocumentError, "document-reference-missing"):
+                        _check_retained_releases(root, "current")
 
     def test_retained_release_drift_leaves_all_active_entries_unchanged(self):
         with tempfile.TemporaryDirectory() as folder:

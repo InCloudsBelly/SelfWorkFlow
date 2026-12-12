@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
+from functools import lru_cache
 from pathlib import Path
 import re
-import tempfile
 
 import yaml
 
 from selfworkflow.documents import (
-    DocumentError, _collect, _compat_entry, _entry, _entry_bytes, _entry_state, _file_bytes,
-    _prepare_release, _publication_lock, _read_bound_release, _read_release, _revision,
-    _safe, _stage_release, _validate_links, document_binding,
+    DocumentError, _bound_release_path, _compat_entry, _entry, _entry_bytes, _entry_state,
+    _file_bytes, _markdown_targets, _prepare_release, _publication_lock, _read_release,
+    _read_verified_release, _revision, _safe, _source_files, _validate_links, _verified_document_root,
 )
 from selfworkflow.installer import _atomic_write
 
@@ -83,26 +83,23 @@ def _entries(source: Path) -> tuple[bytes, bytes]:
     return raw, portable.encode("utf-8")
 
 
-def _source_files(source: Path) -> dict:
-    with tempfile.TemporaryDirectory(prefix="selfworkflow-skill-source-") as folder:
-        return _collect(source, Path(folder))
-
-
 def _check_retained_releases(
-    folder: Path, revision: str, previous: tuple[Path, dict[str, bytes]] | None = None,
+    folder: Path, revision: str, previous: dict[Path, dict[str, bytes]] | None = None,
 ) -> None:
     if not folder.exists():
         return
+    # Reuse only text parsing within this scan. Paths and targets depend on each release.
+    parse_targets = lru_cache(maxsize=1024)(_markdown_targets)
     for release in _safe(folder).iterdir():
         if release.name == revision or not re.fullmatch(r"[0-9a-f]{64}", release.name) or not release.is_dir():
             continue
-        if previous and release == previous[0]:
-            files = previous[1]
+        if previous and release in previous:
+            files = previous[release]
         else:
             files = _read_release(release)
             if _revision(files) != release.name:
                 raise DocumentError("skill-retained-release-drift")
-        _validate_links(files)
+        _validate_links(files, parse_targets=parse_targets)
 
 
 def check_skill(repository_root: str | Path, *, current_only: bool = False) -> dict:
@@ -113,18 +110,18 @@ def check_skill(repository_root: str | Path, *, current_only: bool = False) -> d
         raise DocumentError("skill-entry-drift")
     files = _source_files(source)
     expected = _revision(files)
-    binding = document_binding(source / "skills/selfworkflow/references/public")
-    if binding["revision"] != expected:
+    release = _verified_document_root(source / "skills/selfworkflow/references/public")
+    if release.name != expected:
         raise DocumentError("skill-bundle-stale")
-    if document_binding(source / "public")["revision"] != expected:
+    if _verified_document_root(source / "public", verified=release).name != expected:
         raise DocumentError("skill-public-entry-stale")
     if _versioned_entry(root_entry, expected) != root_entry:
         raise DocumentError("skill-version-stale")
     if _core_entry(root_entry, expected, files["WORKFLOW.md"], "skills/selfworkflow/references/public") != root_entry:
         raise DocumentError("skill-core-stale")
     if not current_only:
-        _check_retained_releases(Path(binding["documentRoot"]).parent, expected)
-    return {"status": "verified", "revision": expected, "entry": str(source / "SKILL.md"), "documentRoot": binding["documentRoot"]}
+        _check_retained_releases(release.parent, expected)
+    return {"status": "verified", "revision": expected, "entry": str(source / "SKILL.md"), "documentRoot": str(release)}
 
 
 def _switch_entries(source: Path, updates: list[tuple[Path, bytes | None, bytes]]) -> None:
@@ -167,13 +164,13 @@ def sync_skill(repository_root: str | Path) -> dict:
             locks.enter_context(_publication_lock(output))
         pointers = [output / "WORKFLOW.md" for output in outputs]
         pointer_bytes = [_entry_bytes(path) for path in pointers]
-        previous = [
-            _read_bound_release(output, content) if content is not None else None
-            for output, content in zip(outputs, pointer_bytes, strict=True)
-        ]
+        bound = {
+            _bound_release_path(output, content)
+            for output, content in zip(outputs, pointer_bytes, strict=True) if content is not None
+        }
         target = _safe(source / "skills/selfworkflow/SKILL.md")
         before = _entry_bytes(target)
-        authored = _source_files(source)
+        authored = _source_files(source, bound)
         files = _file_bytes(authored)
         revision = _revision(files)
         versioned = _core_entry(
@@ -183,13 +180,11 @@ def sync_skill(repository_root: str | Path) -> dict:
         portable = _core_entry(
             _versioned_entry(portable, revision), revision, authored["WORKFLOW.md"], "references/public",
         )
-        _check_retained_releases(outputs[0] / "releases", revision, previous[0])
-        # Prepare a single immutable release copy under skills/selfworkflow/references/public/releases/
-        # and point public/WORKFLOW.md to it to avoid duplicating release trees.
-        with tempfile.TemporaryDirectory(prefix="selfworkflow-skill-release-") as folder:
-            staged = Path(folder) / "release"
-            _stage_release(staged, files)
-            release = _prepare_release(outputs[0], staged, revision, files, previous[0])
+        # Validate the candidate last, even if an existing pointer already names it.
+        candidate = outputs[0] / "releases" / revision
+        previous = {path: _read_verified_release(path) for path in bound if path != candidate}
+        _check_retained_releases(candidate.parent, revision, previous)
+        release = _prepare_release(outputs[0], revision, files, require_existing=candidate in bound)
         pointer_updates = [
             (pointers[0], pointer_bytes[0], _entry(revision).encode("utf-8")),
             (pointers[1], pointer_bytes[1], _compat_entry(revision).encode("utf-8")),

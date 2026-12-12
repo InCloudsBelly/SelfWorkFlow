@@ -10,6 +10,7 @@ import sys
 import tempfile
 from uuid import uuid4
 
+import yaml
 from jsonschema import Draft202012Validator
 
 
@@ -25,6 +26,31 @@ def _read_bounded(path: Path, limit: int = 2 * 1024 * 1024) -> bytes:
     if not path.is_file() or path.stat().st_size > limit:
         raise AgentEvalError
     return path.read_bytes()
+
+
+def _worker_scenario(data: bytes, selected: str | None = None) -> tuple[bytes, str | None]:
+    """Project a named task to the worker. Legacy unscoped runs only collect output."""
+    try:
+        case = yaml.safe_load(data)
+    except yaml.YAMLError as error:
+        raise AgentEvalError from error
+    if selected is not None:
+        cases = case.get("scenarios") if isinstance(case, dict) else None
+        if not isinstance(cases, list):
+            raise AgentEvalError
+        matches = [item for item in cases if isinstance(item, dict) and item.get("id") == selected]
+        if len(matches) != 1:
+            raise AgentEvalError
+        case = matches[0]
+    if not isinstance(case, dict) or "id" not in case:
+        return data, None
+    case_id, task = case["id"], case.get("input")
+    if not isinstance(case_id, str) or not case_id.strip() or len(case_id) > 128:
+        raise AgentEvalError
+    if not isinstance(task, str) or not task.strip() or "scenarios" in case:
+        raise AgentEvalError
+    visible = {"id": case_id, "input": task}
+    return json.dumps(visible, ensure_ascii=False).encode("utf-8"), case_id
 
 
 def _git(command: list[str], cwd: Path) -> str:
@@ -58,6 +84,12 @@ def run_eval(arguments: argparse.Namespace) -> Path:
         raise AgentEvalError
 
     scenario_bytes = _read_bounded(scenario)
+    worker_bytes, case_id = scenario_bytes, None
+    selected = getattr(arguments, "scenario_id", None)
+    if selected is not None and mode == "review":
+        raise AgentEvalError
+    if mode != "review" and (selected is not None or scenario.suffix.lower() in {".yaml", ".yml", ".json"}):
+        worker_bytes, case_id = _worker_scenario(scenario_bytes, selected)
     schema_bytes = _read_bounded(schema_path)
     schema = json.loads(schema_bytes)
     Draft202012Validator.check_schema(schema)
@@ -75,15 +107,17 @@ def run_eval(arguments: argparse.Namespace) -> Path:
         sandbox = Path(temporary)
         scenario_copy = sandbox / "scenario.yaml"
         schema_copy = sandbox / "schema.json"
-        scenario_copy.write_bytes(scenario_bytes)
+        scenario_copy.write_bytes(worker_bytes)
         schema_copy.write_bytes(schema_bytes)
         prompt_parts = [
             "Evaluate the supplied scenario. Return only JSON matching schema.json.",
             f"Mode: {mode}",
             f"Model: {arguments.model}",
             f"Reasoning effort: {arguments.reasoning_effort}",
-            scenario_bytes.decode("utf-8"),
+            worker_bytes.decode("utf-8"),
         ]
+        if case_id is not None:
+            prompt_parts.append("Use the supplied id as scenarioId. Report only what you observed.")
         skill_hash = None
         if skill is not None:
             skill_bytes = _read_bounded(skill)
@@ -164,6 +198,7 @@ def run_eval(arguments: argparse.Namespace) -> Path:
     if (
         result["model"] != arguments.model
         or result["reasoningEffort"] != arguments.reasoning_effort
+        or (case_id is not None and result["scenarioId"] != case_id)
     ):
         raise AgentEvalError
     evidence = {
@@ -180,6 +215,9 @@ def run_eval(arguments: argparse.Namespace) -> Path:
         "resultHash": _hash_bytes(result_bytes),
         "sandboxTreeHash": before_tree,
     }
+    if case_id is not None:
+        evidence["scenarioId"] = case_id
+        evidence["workerScenarioHash"] = _hash_bytes(worker_bytes)
     evidence_path = run_root / "evidence.json"
     evidence_path.write_text(
         json.dumps(evidence, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -193,6 +231,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="selfworkflow-agent-eval")
     parser.add_argument("--agent-command", required=True)
     parser.add_argument("--scenario", required=True)
+    parser.add_argument("--scenario-id", help="Select one named task from a YAML/JSON scenario suite")
     parser.add_argument("--schema", required=True)
     parser.add_argument("--output-root", required=True)
     parser.add_argument("--timeout-seconds", required=True, type=int)

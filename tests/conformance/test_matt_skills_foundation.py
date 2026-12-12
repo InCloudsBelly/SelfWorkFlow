@@ -4,6 +4,7 @@ import configparser
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ import unittest
 import yaml
 
 from selfworkflow.adapters import AdapterError, _copy_matt_skills, build_runtime
+from selfworkflow.documents import document_binding
 from selfworkflow.implement_spec import ticket_dag_hash
 
 
@@ -192,7 +194,10 @@ class MattSkillsFoundationTests(unittest.TestCase):
             self.assertFalse("Runs both reviews in parallel sub-agents" in text)
             self.assertFalse("Spawn both sub-agents" in text)
             self.assertIn("../../../workflow/modules/review.md", text)
-            self.assertIn("Standards/Spec", text)
+            # Check the instructions, not a label in the front matter.
+            body = text.split("---", 2)[2]
+            for requirement in ("真实需求", "项目标准", "不加载上游双审正文"):
+                self.assertIn(requirement, body)
             self.assertEqual(entry.read_bytes(), (self.ROOT / "workflow/skills/code-review/SKILL.md").read_bytes())
             # Retain all locked upstream source and licensing checks; only the
             # published native entry is replaced, not its pinned checkout.
@@ -312,14 +317,6 @@ class MattSkillsFoundationTests(unittest.TestCase):
         self.assertNotIn("Caveman", workflow)
         self.assertNotIn("只读取当前阶段需要的 Superpowers Skill", workflow)
 
-        active_workflow = (self.ROOT / "WORKFLOW.md").read_text(encoding="utf-8")
-        self.assertIn("skills/code-quality/SKILL.md", active_workflow)
-        self.assertIn("引用不触发", active_workflow)
-        code_module = (self.ROOT / "workflow/modules/code.md").read_text(encoding="utf-8")
-        self.assertIn("skills/code-quality/SKILL.md", code_module)
-        code_quality = (self.ROOT / "skills/code-quality/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("modules/codegraph-read.md", code_quality)
-        self.assertIn("C++、项目 Review、Ponytail 只按实际信号加载", code_quality)
         cpp_skill = (self.ROOT / "skills/cpp-core/SKILL.md").read_text(
             encoding="utf-8"
         )
@@ -333,6 +330,30 @@ class MattSkillsFoundationTests(unittest.TestCase):
         self.assertIn("CodeGraph 是 SelfWorkFlow 唯一的代码图 Provider", provider_doc)
         self.assertIn("`rg` 不是默认阅读入口", provider_doc)
         self.assertIn("CodeGraph", provider_doc)
+
+    def test_document_mode_reaches_code_quality_without_preloading_specialists(self):
+        bundle = self.ROOT / "skills/selfworkflow"
+        release = Path(document_binding(bundle / "references/public")["documentRoot"])
+        entry = (bundle / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn(f"releases/{release.name}/WORKFLOW.md", entry)
+        self.assertIn("methods/INDEX.md", entry)
+        self.assertIn("阅读参考不自动启用流程", entry)
+        index = release / "methods/INDEX.md"
+        targets = re.findall(r"(?m)^- \[code-quality\]\(([^)]+)\)", index.read_text(encoding="utf-8"))
+        self.assertEqual(targets, ["code-quality/METHOD.md"])
+        method = index.parent / targets[0]
+        compatibility = release / "workflow/modules/code.md"
+        self.assertIn("../../methods/code-quality/METHOD.md", compatibility.read_text(encoding="utf-8"))
+        self.assertIn("skills/code-quality/SKILL.md", (self.ROOT / "workflow/modules/code.md").read_text(encoding="utf-8"))
+        source = self.ROOT / "skills/code-quality/SKILL.md"
+        for path in (source, method):
+            with self.subTest(path=path):
+                text = path.read_text(encoding="utf-8")
+                self.assertEqual(yaml.safe_load(text.split("---", 2)[1])["name"], "code-quality")
+                self.assertIn("modules/codegraph-read.md", text)
+                self.assertIn("未启用不读图模块或探测服务", text)
+                self.assertIn("不为引用预读整包", text)
+                self.assertIn("按真实问题及明确要求选择", text)
 
     def test_installer_defaults_to_matt_without_superpowers_or_duplicate_grill(self):
         installer = (self.ROOT / "scripts/install-selfworkflow.ps1").read_text(

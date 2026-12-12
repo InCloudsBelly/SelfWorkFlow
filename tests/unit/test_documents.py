@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from selfworkflow import documents
 from selfworkflow.documents import DocumentError, document_binding, publish_documents
 
 
@@ -30,6 +31,33 @@ def source_tree(root):
 
 
 class DocumentPublicationTests(unittest.TestCase):
+    def test_unexpected_method_collision_preserves_the_published_entry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = source_tree(Path(folder))
+            public = Path(folder) / "public"
+            publish_documents(source, public)
+            previous = document_binding(public)
+            other = source / "skills/another/SKILL.md"
+            other.parent.mkdir()
+            other.write_text("---\nname: example\n---\n# Unrelated\n", encoding="utf-8")
+            with self.assertRaisesRegex(DocumentError, "document-method-conflict:example"):
+                publish_documents(source, public)
+            self.assertEqual(document_binding(public), previous)
+
+    def test_only_the_local_implement_spec_can_shadow_its_pinned_reference(self):
+        method = "---\nname: implement-spec\n---\n"
+        files = {
+            "methods/matt-pocock/implement-spec/METHOD.md": method,
+            "methods/implement-spec/METHOD.md": method,
+            "methods/references/example/METHOD.md": method,
+        }
+        index = documents._method_index(files)
+        self.assertEqual(index.count("[implement-spec]"), 1)
+        self.assertIn("[implement-spec](implement-spec/METHOD.md)", index)
+        files["methods/new-domain/METHOD.md"] = method
+        with self.assertRaisesRegex(DocumentError, "document-method-conflict:implement-spec"):
+            documents._method_index(files)
+
     def test_small_public_pointer_can_upgrade_a_previously_published_entry(self):
         fixture = (Path(__file__).resolve().parents[1] / "fixtures/documents/legacy-public-entry.md").read_text(encoding="utf-8")
         original_revision = re.search(r"releases/([0-9a-f]{64})/WORKFLOW\.md", fixture)[1]
@@ -64,7 +92,23 @@ class DocumentPublicationTests(unittest.TestCase):
                     self.assertEqual((public / "WORKFLOW.md").read_text(encoding="utf-8"), modified)
                     self.assertTrue((Path(first["documentRoot"]) / "WORKFLOW.md").is_file())
 
-    def test_interrupted_public_copy_preserves_entry_and_removes_its_partial_directory(self):
+    def test_publication_stages_only_new_content_and_still_validates_reused_links(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = source_tree(root)
+            public = root / "public"
+            with mock.patch.object(documents, "_stage_release", wraps=documents._stage_release) as stage:
+                first = publish_documents(source, public)
+                self.assertEqual(publish_documents(source, public), first)
+                self.assertEqual(stage.call_count, 1)
+                self.assertEqual(stage.call_args.args[0].parent, public.resolve() / "releases")
+            (source / "WORKFLOW.md").write_text("Bad route: `modules/missing.md`", encoding="utf-8")
+            with mock.patch.object(documents, "_validate_links"):
+                publish_documents(source, public)
+            with self.assertRaisesRegex(DocumentError, "document-route-missing"):
+                publish_documents(source, public)
+
+    def test_interrupted_public_write_preserves_entry_and_removes_its_partial_directory(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             source = source_tree(root)
@@ -73,15 +117,33 @@ class DocumentPublicationTests(unittest.TestCase):
             before = (public / "WORKFLOW.md").read_bytes()
             (source / "skills/example/details.md").write_text("Changed rule\n", encoding="utf-8")
 
-            def interrupted_copy(source, destination, **kwargs):
+            def interrupted_write(destination, files):
                 (destination / "partial.md").write_text("Partial\n", encoding="utf-8")
-                raise OSError("publication-copy-interrupted")
+                raise OSError("publication-write-interrupted")
 
-            with mock.patch("selfworkflow.documents.shutil.copytree", side_effect=interrupted_copy):
-                with self.assertRaisesRegex(OSError, "publication-copy-interrupted"):
+            with mock.patch.object(documents, "_stage_release", side_effect=interrupted_write):
+                with self.assertRaisesRegex(OSError, "publication-write-interrupted"):
                     publish_documents(source, public)
             self.assertEqual((public / "WORKFLOW.md").read_bytes(), before)
             self.assertEqual(list((public / "releases").glob(".publishing-*")), [])
+
+    def test_staged_bytes_are_verified_before_switching_the_active_release(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = source_tree(Path(folder))
+            public = Path(folder) / "public"
+            first = publish_documents(source, public)
+            (source / "skills/example/details.md").write_text("New version", encoding="utf-8")
+            write = documents._stage_release
+
+            def corrupt_staged_file(destination, files):
+                write(destination, files)
+                (destination / "WORKFLOW.md").write_bytes(b"bad write")
+
+            with mock.patch.object(documents, "_stage_release", side_effect=corrupt_staged_file):
+                with self.assertRaisesRegex(DocumentError, "document-release-drift"):
+                    publish_documents(source, public)
+            self.assertEqual(document_binding(public)["revision"], first["revision"])
+            self.assertEqual(list((public / "releases").iterdir()), [Path(first["documentRoot"])])
 
     @unittest.skipUnless(os.name == "nt", "Windows document-sharing ACLs")
     def test_published_version_inherits_public_read_access_instead_of_private_staging_acl(self):

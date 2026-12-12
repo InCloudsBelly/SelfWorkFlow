@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 import hashlib
 import os
@@ -94,7 +95,7 @@ def _entry_state(content: bytes | None) -> tuple[bool, str | None]:
     return True, "sha256:" + hashlib.sha256(content).hexdigest()
 
 
-def _read_bound_release(root: Path, content: bytes) -> tuple[Path, dict[str, bytes]]:
+def _bound_release_path(root: Path, content: bytes) -> Path:
     try:
         text = content.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
         match = _ENTRY.search(text)
@@ -104,28 +105,41 @@ def _read_bound_release(root: Path, content: bytes) -> tuple[Path, dict[str, byt
         release = _safe(root / match[1]).parent
         if not (release / "WORKFLOW.md").is_file():
             raise DocumentError("document-release-missing")
-        files = _read_release(release)
-        if _revision(files) != release.name:
-            raise DocumentError("document-release-drift")
+        return release
     except UnicodeError:
         raise DocumentError("document-entry-invalid") from None
     except OSError:
         raise DocumentError("document-entry-missing") from None
-    return release, files
 
 
-def document_binding(public_root: str | Path) -> dict:
-    root = _safe(Path(public_root).absolute())
-    entry = root / "WORKFLOW.md"
+def _read_verified_release(release: Path) -> dict[str, bytes]:
     try:
-        content = _entry_bytes(entry)
+        files = _read_release(release)
+    except OSError:
+        raise DocumentError("document-entry-missing") from None
+    if _revision(files) != release.name:
+        raise DocumentError("document-release-drift")
+    return files
+
+
+def _verified_document_root(root: Path, *, verified: Path | None = None) -> Path:
+    try:
+        content = _entry_bytes(root / "WORKFLOW.md")
     except OSError:
         raise DocumentError("document-entry-missing") from None
     if content is None:
         raise DocumentError("document-entry-missing")
-    release, files = _read_bound_release(root, content)
-    _validate_links(files)
-    return {"revision": release.name, "documentRoot": str(release), "entry": str(entry)}
+    release = _bound_release_path(root, content)
+    # Two independently checked pointers can share one physical tree.
+    if release != verified:
+        _validate_links(_read_verified_release(release))
+    return release
+
+
+def document_binding(public_root: str | Path) -> dict:
+    root = _safe(Path(public_root).absolute())
+    release = _verified_document_root(root)
+    return {"revision": release.name, "documentRoot": str(release), "entry": str(root / "WORKFLOW.md")}
 
 
 def render_document_instruction(public_root: str | Path) -> str:
@@ -158,7 +172,18 @@ def _relative_reference(path: Path, target: str) -> Path | None:
     return Path(*parts)
 
 
-def _validate_links(files: dict[str, bytes]) -> None:
+def _markdown_targets(text: str) -> tuple[str, ...]:
+    targets = []
+    for match in _LINK.finditer(_prose(text)):
+        target = match[1].strip().strip("<>").split(' "', 1)[0]
+        if target and not target.startswith(("#", "http:", "https:", "mailto:", "data:")):
+            targets.append(target)
+    return tuple(targets)
+
+
+def _validate_links(
+    files: dict[str, bytes], *, parse_targets: Callable[[str], tuple[str, ...]] = _markdown_targets,
+) -> None:
     # Check the same bytes that were hashed. _read_release rejects all links in
     # the tree, so these portable references can be resolved without filesystem I/O.
     paths = {Path(name): content for name, content in files.items()}
@@ -170,10 +195,7 @@ def _validate_links(files: dict[str, bytes]) -> None:
             for target in re.findall(r"`((?:workflow/)?(?:modules|modes)/[a-zA-Z0-9_-]+\.md)`", text):
                 if Path(target) not in paths:
                     raise DocumentError(f"document-route-missing:{target}")
-        for match in _LINK.finditer(_prose(text)):
-            target = match[1].strip().strip("<>").split(' "', 1)[0]
-            if not target or target.startswith(("#", "http:", "https:", "mailto:", "data:")):
-                continue
+        for target in parse_targets(text):
             if _relative_reference(path, target) not in paths:
                 raise DocumentError(f"document-reference-missing:{path}:{target}")
 
@@ -188,7 +210,17 @@ def _method_index(files: dict[str, str]) -> str:
         front = re.match(r"\A---\n(.*?)\n---", text, re.S)
         meta = yaml.safe_load(front[1]) if front else {}
         if isinstance(meta, dict) and isinstance(meta.get("name"), str):
-            entries.setdefault(meta["name"], (name.removeprefix("methods/"), str(meta.get("description", ""))))
+            key = meta["name"]
+            path = name.removeprefix("methods/")
+            if key in entries:
+                prior = entries[key][0]
+                # The curated local method supersedes just its upstream reference.
+                if (key, prior, path) == (
+                    "implement-spec", "implement-spec/METHOD.md", "matt-pocock/implement-spec/METHOD.md"
+                ):
+                    continue
+                raise DocumentError(f"document-method-conflict:{key}:{prior}:{path}")
+            entries[key] = (path, str(meta.get("description", "")))
     lines = ["# 方法索引", "", "按用户意图和排除条件选择方法；仅读取本任务需要的内容。方法是普通文档，无需原生 Skill 发现。", ""]
     for name, (path, description) in sorted(entries.items()):
         lines.append(f"- [{name}]({path})：{description.replace(chr(10), ' ')}")
@@ -382,12 +414,22 @@ def _publication_lock(output: Path):
             lock.unlink()
 
 
+def _source_files(source: Path, bound: Iterable[Path] = ()) -> dict[str, str | bytes]:
+    with tempfile.TemporaryDirectory(prefix="selfworkflow-skill-source-") as folder:
+        try:
+            return _collect(source, Path(folder))
+        except DocumentError:
+            # A bad source reference must not mask corruption of a published release.
+            for release in bound:
+                _read_verified_release(release)
+            raise
+
+
 def _file_bytes(files: dict[str, str | bytes]) -> dict[str, bytes]:
     return {name: content.encode("utf-8") if isinstance(content, str) else content for name, content in files.items()}
 
 
 def _stage_release(staged: Path, files: dict[str, bytes]) -> None:
-    _validate_links(files)
     for name, content in files.items():
         target = staged / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -395,22 +437,22 @@ def _stage_release(staged: Path, files: dict[str, bytes]) -> None:
 
 
 def _prepare_release(
-    output: Path, staged: Path, revision: str, files: dict[str, bytes],
-    previous: tuple[Path, dict[str, bytes]] | None,
+    output: Path, revision: str, files: dict[str, bytes], *, require_existing: bool,
 ) -> Path:
     release = _safe(output / "releases" / revision)
-    release.parent.mkdir(parents=True, exist_ok=True)
-    if release.exists():
-        actual = previous[1] if previous and previous[0] == release else _read_release(release)
-        if actual != files:
-            raise DocumentError("document-release-drift")
+    existing = require_existing or release.exists()
+    if existing and _read_verified_release(release) != files:
+        raise DocumentError("document-release-drift")
+    _validate_links(files)
+    if existing:
         return release
 
-    # Creating staging at the destination inherits its public Windows ACLs.
+    # Write only once, at the destination so the staging tree inherits its Windows ACLs.
+    release.parent.mkdir(parents=True, exist_ok=True)
     public_staged = release.parent / f".publishing-{uuid4().hex}"
     public_staged.mkdir()
     try:
-        shutil.copytree(staged, public_staged, dirs_exist_ok=True, copy_function=shutil.copyfile)
+        _stage_release(public_staged, files)
         if _read_release(public_staged) != files:
             raise DocumentError("document-release-drift")
         os.replace(public_staged, release)
@@ -432,18 +474,16 @@ def publish_documents(repository_root: str | Path, output_root: str | Path) -> d
     if source == output or source.is_relative_to(output) or (inside_collected and output != bundled_output):
         raise DocumentError("document-output-invalid")
     entry = output / "WORKFLOW.md"
-    with _publication_lock(output), tempfile.TemporaryDirectory(prefix=".document-publish-", dir=output.parent) as temporary:
+    with _publication_lock(output):
         before = _entry_bytes(entry)
         # A new release may repair old routes, but never old content drift.
-        previous = _read_bound_release(output, before) if before is not None else None
-        temporary_root = Path(temporary)
-        source_copy = temporary_root / "source"
-        source_copy.mkdir()
-        files = _file_bytes(_collect(source, source_copy))
+        previous = _bound_release_path(output, before) if before is not None else None
+        files = _file_bytes(_source_files(source, (previous,) if previous is not None else ()))
         revision = _revision(files)
-        staged = temporary_root / "release"
-        _stage_release(staged, files)
-        release = _prepare_release(output, staged, revision, files, previous)
+        current = previous == output / "releases" / revision
+        if previous is not None and not current:
+            _read_verified_release(previous)
+        release = _prepare_release(output, revision, files, require_existing=current)
         if _entry_bytes(entry) != before:
             raise DocumentError("document-entry-drift")
         from selfworkflow.installer import _atomic_write

@@ -62,22 +62,32 @@ class CodeQualityScenarioTests(unittest.TestCase):
             encoding="utf-8"
         )
         change_rules = (ROOT / "skills/code-quality/references/change-rules.md").read_text(encoding="utf-8")
-        combined_rules = code_quality + change_rules
         self.assertIn("references/change-rules.md", code_quality)
-        for phrase in (
-            "失败边界", "last-good", "first-bad", "owner", "检测点",
-            "缓存", "失效/重建范围", "受影响共享路径", "消费者成功",
-            "用户修改", "plan → review → confirm → apply → reread",
-            "侵入性", "影响半径", "测试不能反向驱动生产架构",
-            "公共枚举", "全局编译宏", "translation unit",
-            "明确确认", "实施契约", "第一次编辑测试",
-            "安全/性能/兼容性/维护成本", "停止受影响编辑",
-            "Plan 冻结目标", "发现问题不等于授权修复",
-            "广回归失败", "同步计划", "有界迁移",
-            "稳定现有调用者", "真实共享不变量", "测试方便", "unverified",
-        ):
-            self.assertTrue(phrase in combined_rules, phrase)
-        self.assertIn("新鲜证据", workflow_quality)
+        # Keep each guarantee in its owning document. Optional references do not
+        # turn first-edit contracts or approval rounds into mandatory steps.
+        requirements = {
+            "entry": (code_quality, (
+                "last-good / first-bad", "状态的生产、转换和消费", "不变量与失效",
+                "真正违反约定的责任层", "实际审查按", "不为引用预读整包",
+            )),
+            "changes": (change_rules, (
+                "真实输入和观察点", "落盘、重开或恢复结果", "不能用退出码",
+                "全局构建选项", "共享热路径", "兼容性、验证、维护与回退代价",
+                "验证失败本身不扩权", "给出具体差异后确认", "暂停受影响编辑",
+                "保留无关既有修改与并发工作", "缓存、恢复", "失败保护和恢复",
+                "保持无须变化的稳定调用者", "真正共享的不变量", "有界调整",
+                "不反向扩张生产架构", "不能为了测试方便擅自增加公共枚举",
+                "不要求首次编辑前另建实施契约",
+            )),
+            "workflow": (workflow_quality, (
+                "仍有效的证据", "消费者证据", "不能把缺能力、未执行或部分完成记为通过",
+                "保护用户已有修改", "缺失不能伪造或自行豁免",
+            )),
+        }
+        for owner, (document, phrases) in requirements.items():
+            with self.subTest(owner=owner):
+                for phrase in phrases:
+                    self.assertIn(phrase, document)
         combined = code_quality + workflow_quality
         for name, content in (("code-quality", code_quality), ("workflow-quality", workflow_quality)):
             frontmatter = yaml.safe_load(content.split("---", 2)[1])
@@ -95,9 +105,10 @@ class CodeQualityScenarioTests(unittest.TestCase):
         )
         entry = next(item for item in catalog["entries"] if item["id"] == "code-quality")
 
-        self.assertIn("用于解释、诊断或变更行为", code_quality)
-        self.assertIn("## 只读", code_quality)
-        self.assertIn("只读分析不启动 TDD、构建、写入", code_quality)
+        self.assertIn("需要理解代码行为、定位责任层", code_quality)
+        self.assertIn("也不自动要求 TDD", code_quality)
+        self.assertIn("只读分析不自行扩为代码修改、构建或其他副作用", code_quality)
+        self.assertIn("未启用不读图模块或探测服务", code_quality)
         self.assertIn("analyze", entry["selectors"]["operationTypes"])
         self.assertIn("read code", entry["selectors"]["semanticTerms"])
 
