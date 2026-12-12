@@ -535,12 +535,12 @@ async function assertPersonalPlanNavigation(
     ]),
   );
   if (
-    !canConnectWikiPlan(
+    !(await canConnectWikiPlan(
       contents,
       existingPaths,
       plannedPaths,
       input.deletePages ?? [],
-    )
+    ))
   ) {
     throw new C7PersonalGatewayError(
       "invalid_input",

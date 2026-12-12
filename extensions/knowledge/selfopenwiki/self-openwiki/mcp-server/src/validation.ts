@@ -26,9 +26,13 @@ type WikiDiff = {
   readonly changedBytes: number;
 };
 
-type ParsedPage = {
-  readonly anchors: ReadonlySet<string>;
-  readonly content: string;
+// Load the pinned Viewer only for validation. Status and recovery need no Markdown runtime.
+const loadMarkdown = () =>
+  import("../../../visualizer/zxh_wiki_viewer/src/lib/markdown.mjs");
+type AnalyzeMarkdown = Awaited<
+  ReturnType<typeof loadMarkdown>
+>["analyzeMarkdown"];
+type ParsedPage = ReturnType<AnalyzeMarkdown> & {
   readonly frontmatter: Record<string, unknown>;
 };
 
@@ -166,6 +170,7 @@ export async function validateWikiCandidate(input: {
   );
 
   const pageContents = new Map<string, string>();
+  const { analyzeMarkdown } = await loadMarkdown();
   const parsedPages = new Map<string, ParsedPage>();
   let okfValid = true;
   let mermaidValid = true;
@@ -175,7 +180,7 @@ export async function validateWikiCandidate(input: {
       "utf8",
     );
     pageContents.set(file.relativePath, content);
-    const parsed = parsePage(content);
+    const parsed = parsePage(content, analyzeMarkdown);
     if (parsed === undefined) {
       okfValid = false;
     } else {
@@ -211,8 +216,10 @@ export async function validateWikiCandidate(input: {
   );
 
   let linksValid = true;
-  for (const [relativePath, content] of pageContents) {
-    if (!internalLinksResolve(relativePath, content, paths, parsedPages)) {
+  for (const [relativePath, content] of parsedPages) {
+    if (
+      !internalLinksResolve(relativePath, content.links, paths, parsedPages)
+    ) {
       linksValid = false;
     }
   }
@@ -233,7 +240,7 @@ export async function validateWikiCandidate(input: {
         ),
   );
   checks.push(
-    navigationIsComplete(pageContents, paths)
+    navigationIsComplete(parsedPages, paths)
       ? passed("navigation_index")
       : failed(
           "navigation_index",
@@ -244,6 +251,13 @@ export async function validateWikiCandidate(input: {
     mermaidValid
       ? passed("mermaid")
       : failed("mermaid", "At least one Mermaid block is malformed."),
+  );
+
+  const dualTrackResult = validateDualTrackCompanions(parsedPages);
+  checks.push(
+    dualTrackResult.ok
+      ? passed("dual_track_companions")
+      : failed("dual_track_companions", dualTrackResult.message),
   );
 
   const provisionalMarked = [...diff.changed].some(
@@ -322,7 +336,10 @@ function parseAllowedPaths(
   return parsed;
 }
 
-function parsePage(content: string): ParsedPage | undefined {
+function parsePage(
+  content: string,
+  analyzeMarkdown: AnalyzeMarkdown,
+): ParsedPage | undefined {
   const normalized = normalizeText(content);
   if (!normalized.startsWith("---\n")) return undefined;
   const end = normalized.indexOf("\n---\n", 4);
@@ -346,8 +363,7 @@ function parsePage(content: string): ParsedPage | undefined {
       return undefined;
     }
     return {
-      anchors: collectHeadingAnchors(normalized.slice(end + 5)),
-      content,
+      ...analyzeMarkdown(normalized.slice(end + 5)),
       frontmatter: value as Record<string, unknown>,
     };
   } catch {
@@ -355,41 +371,208 @@ function parsePage(content: string): ParsedPage | undefined {
   }
 }
 
-function collectHeadingAnchors(content: string): ReadonlySet<string> {
-  const anchors = new Set<string>();
-  const occurrences = new Map<string, number>();
-  let fenced = false;
-  for (const line of content.split("\n")) {
-    if (/^\s*```/u.test(line)) {
-      fenced = !fenced;
-      continue;
-    }
-    if (fenced) continue;
-    const heading = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/u.exec(line)?.[1];
-    if (heading === undefined) continue;
-    const base = headingSlug(heading);
-    if (base === "") continue;
-    const count = occurrences.get(base) ?? 0;
-    occurrences.set(base, count + 1);
-    anchors.add(count === 0 ? base : `${base}-${count}`);
-  }
-  for (const match of content.matchAll(
-    /<a\s+(?:[^>]*?\s)?(?:id|name)=["']([^"']+)["'][^>]*>/giu,
-  )) {
-    if (match[1] !== undefined) anchors.add(match[1]);
-  }
-  return anchors;
+function extractMarkdownBody(content: string): string {
+  const normalized = normalizeText(content);
+  if (!normalized.startsWith("---\n")) return normalized;
+  const end = normalized.indexOf("\n---\n", 4);
+  if (end !== -1) return normalized.slice(end + 5);
+  if (normalized.endsWith("\n---")) return "";
+  return normalized;
 }
 
-function headingSlug(value: string): string {
-  return value
-    .replace(/<[^>]*>/gu, "")
-    .replace(/[`*_~]/gu, "")
-    .trim()
-    .toLocaleLowerCase("en-US")
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
-    .replace(/\s+/gu, "-")
-    .replace(/-+/gu, "-");
+function parseCompanionAnchors(
+  raw: unknown,
+): { ok: true; anchors: string[] } | { ok: false; message: string } {
+  if (!Array.isArray(raw) || !raw.length) {
+    return {
+      ok: false,
+      message: "companion_anchors must be a non-empty array of strings.",
+    };
+  }
+  const anchors: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== "string" || item.trim() === "") {
+      return {
+        ok: false,
+        message: "companion_anchors entries must be non-empty strings.",
+      };
+    }
+    const id = item.trim();
+    if (seen.has(id)) {
+      return {
+        ok: false,
+        message: `Duplicate anchor "${id}" declared in companion_anchors.`,
+      };
+    }
+    seen.add(id);
+    anchors.push(id);
+  }
+  return { ok: true, anchors };
+}
+
+function validateDualTrackCompanions(
+  parsedPages: ReadonlyMap<string, ParsedPage>,
+): { ok: true } | { ok: false; message: string } {
+  for (const [relativePath, parsed] of parsedPages) {
+    const fm = parsed.frontmatter;
+    const isAgentPath = relativePath.toLowerCase().startsWith("agent/");
+    const agentCompanion = fm.agent_companion;
+    const humanPage = fm.human_page;
+    const hasAnchors = fm.companion_anchors !== undefined;
+
+    if (
+      !isAgentPath &&
+      agentCompanion === undefined &&
+      humanPage === undefined &&
+      !hasAnchors
+    ) {
+      continue;
+    }
+
+    if (isAgentPath) {
+      if (
+        agentCompanion !== undefined ||
+        /^agent\/agent\//i.test(relativePath)
+      ) {
+        return {
+          ok: false,
+          message:
+            relativePath +
+            " cannot be both an agent companion and a human page.",
+        };
+      }
+      if (typeof humanPage !== "string" || humanPage.trim() === "") {
+        return {
+          ok: false,
+          message: `Agent companion page "${relativePath}" must declare a non-empty human_page.`,
+        };
+      }
+      const expectedAgentPath = `agent/${humanPage.trim()}`;
+      if (relativePath !== expectedAgentPath) {
+        return {
+          ok: false,
+          message: `Agent companion page "${relativePath}" must match "agent/${humanPage.trim()}".`,
+        };
+      }
+      const humanParsed = parsedPages.get(humanPage.trim());
+      if (humanParsed === undefined) {
+        return {
+          ok: false,
+          message: `Agent companion page "${relativePath}" points to missing human_page "${humanPage.trim()}".`,
+        };
+      }
+      if (humanParsed.frontmatter.agent_companion !== relativePath) {
+        return {
+          ok: false,
+          message: `Human page "${humanPage.trim()}" must symmetrically declare agent_companion: "${relativePath}".`,
+        };
+      }
+      continue;
+    }
+
+    if (humanPage !== undefined) {
+      return {
+        ok: false,
+        message: `Non-agent page "${relativePath}" must not declare human_page.`,
+      };
+    }
+    if (typeof agentCompanion !== "string" || agentCompanion.trim() === "") {
+      return {
+        ok: false,
+        message: `Dual-track human page "${relativePath}" must declare a valid agent_companion path.`,
+      };
+    }
+    const companionPath = agentCompanion.trim();
+    if (companionPath !== `agent/${relativePath}`) {
+      return {
+        ok: false,
+        message: `Human page "${relativePath}" agent_companion must be "agent/${relativePath}", got "${companionPath}".`,
+      };
+    }
+    const companionParsed = parsedPages.get(companionPath);
+    if (companionParsed === undefined) {
+      return {
+        ok: false,
+        message: `Human page "${relativePath}" points to missing agent_companion "${companionPath}".`,
+      };
+    }
+    if (companionParsed.frontmatter.human_page !== relativePath) {
+      return {
+        ok: false,
+        message: `Agent companion "${companionPath}" must declare human_page: "${relativePath}".`,
+      };
+    }
+
+    if (
+      !parsed.links.some(
+        (href) =>
+          resolveInternalTarget(relativePath, href)?.relativePath ===
+          companionPath,
+      )
+    ) {
+      return {
+        ok: false,
+        message: `Human page "${relativePath}" must contain a standard Markdown link to its companion "${companionPath}".`,
+      };
+    }
+
+    const humanAnchors = parseCompanionAnchors(fm.companion_anchors);
+    if (!humanAnchors.ok) {
+      return { ok: false, message: `${relativePath}: ${humanAnchors.message}` };
+    }
+    const agentAnchors = parseCompanionAnchors(
+      companionParsed.frontmatter.companion_anchors,
+    );
+    if (!agentAnchors.ok) {
+      return {
+        ok: false,
+        message: `${companionPath}: ${agentAnchors.message}`,
+      };
+    }
+
+    const humanSet = new Set(humanAnchors.anchors);
+    const agentSet = new Set(agentAnchors.anchors);
+    if (
+      humanSet.size !== agentSet.size ||
+      [...humanSet].some((id) => !agentSet.has(id))
+    ) {
+      return {
+        ok: false,
+        message: `companion_anchors mismatch between "${relativePath}" and "${companionPath}".`,
+      };
+    }
+
+    if (parsed.duplicates.length > 0) {
+      return {
+        ok: false,
+        message: `Duplicate rendered anchor/heading ID(s) in "${relativePath}": ${parsed.duplicates.join(", ")}.`,
+      };
+    }
+    if (companionParsed.duplicates.length > 0) {
+      return {
+        ok: false,
+        message: `Duplicate rendered anchor/heading ID(s) in "${companionPath}": ${companionParsed.duplicates.join(", ")}.`,
+      };
+    }
+
+    for (const anchorId of humanAnchors.anchors) {
+      if (!parsed.usableAnchors.has(anchorId)) {
+        return {
+          ok: false,
+          message: `Declared companion anchor "${anchorId}" is not a Viewer-usable heading anchor in "${relativePath}".`,
+        };
+      }
+      if (!companionParsed.usableAnchors.has(anchorId)) {
+        return {
+          ok: false,
+          message: `Declared companion anchor "${anchorId}" is not a Viewer-usable heading anchor in "${companionPath}".`,
+        };
+      }
+    }
+  }
+
+  return { ok: true };
 }
 
 function hasValidMermaid(content: string): boolean {
@@ -452,11 +635,11 @@ function delimitersBalanced(value: string): boolean {
 
 function internalLinksResolve(
   pagePath: string,
-  content: string,
+  links: readonly string[],
   availablePaths: ReadonlySet<string>,
   parsedPages: ReadonlyMap<string, ParsedPage>,
 ): boolean {
-  for (const rawTarget of markdownTargets(content)) {
+  for (const rawTarget of links) {
     const target = resolveInternalTarget(pagePath, rawTarget);
     if (target === null) continue;
     if (target === undefined || !availablePaths.has(target.relativePath)) {
@@ -473,7 +656,7 @@ function internalLinksResolve(
 }
 
 function navigationIsComplete(
-  pageContents: ReadonlyMap<string, string>,
+  pageContents: ReadonlyMap<string, { links: readonly string[] }>,
   availablePaths: ReadonlySet<string>,
 ): boolean {
   if (!availablePaths.has("quickstart.md")) return false;
@@ -481,21 +664,28 @@ function navigationIsComplete(
   return [...availablePaths].every((candidate) => visited.has(candidate));
 }
 
-export function canConnectWikiPlan(
+export async function canConnectWikiPlan(
   pageContents: ReadonlyMap<string, string>,
   existingPaths: ReadonlySet<string>,
   plannedPaths: ReadonlySet<string>,
   deletePages: readonly string[],
-): boolean {
+): Promise<boolean> {
+  const { analyzeMarkdown } = await loadMarkdown();
+  const parsed = new Map(
+    [...pageContents].map(
+      ([key, value]) =>
+        [key, analyzeMarkdown(extractMarkdownBody(value))] as const,
+    ),
+  );
   const availablePaths = new Set([...existingPaths, ...plannedPaths]);
   for (const deleted of deletePages) availablePaths.delete(deleted);
-  return [...reachableNavigationPaths(pageContents, availablePaths)].some(
-    (page) => plannedPaths.has(page),
+  return [...reachableNavigationPaths(parsed, availablePaths)].some((page) =>
+    plannedPaths.has(page),
   );
 }
 
 function reachableNavigationPaths(
-  pageContents: ReadonlyMap<string, string>,
+  pageContents: ReadonlyMap<string, { links: readonly string[] }>,
   availablePaths: ReadonlySet<string>,
 ): ReadonlySet<string> {
   if (!availablePaths.has("quickstart.md")) return new Set();
@@ -503,7 +693,9 @@ function reachableNavigationPaths(
   const queue = ["quickstart.md"];
   while (queue.length > 0) {
     const pagePath = queue.shift()!;
-    for (const rawTarget of markdownTargets(pageContents.get(pagePath) ?? "")) {
+    // Readers must be able to reach every human article without opening a contract.
+    if (pagePath.startsWith("agent/")) continue;
+    for (const rawTarget of pageContents.get(pagePath)?.links ?? []) {
       const target = resolveInternalTarget(pagePath, rawTarget);
       if (
         target !== null &&
@@ -519,12 +711,6 @@ function reachableNavigationPaths(
   return visited;
 }
 
-function markdownTargets(content: string): string[] {
-  return [...content.matchAll(/(?<!!)\[[^\]]*\]\(([^)]+)\)/gu)].map(
-    (match) => match[1]?.trim() ?? "",
-  );
-}
-
 function resolveInternalTarget(
   pagePath: string,
   rawValue: string,
@@ -533,7 +719,11 @@ function resolveInternalTarget(
   if (value.startsWith("<") && value.endsWith(">")) {
     value = value.slice(1, -1);
   }
-  if (value === "" || /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(value)) {
+  if (
+    value === "" ||
+    value.startsWith("//") ||
+    /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(value)
+  ) {
     return null;
   }
   const hashIndex = value.indexOf("#");
@@ -552,7 +742,9 @@ function resolveInternalTarget(
       decodedPath === ""
         ? pagePath
         : path.posix.normalize(
-            path.posix.join(path.posix.dirname(pagePath), decodedPath),
+            decodedPath.startsWith("/")
+              ? decodedPath.slice(1)
+              : path.posix.join(path.posix.dirname(pagePath), decodedPath),
           );
     if (
       relativePath === ".." ||

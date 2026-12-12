@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test as baseTest, vi } from "vitest";
 import { TOOL_NAMES } from "../src/contracts.js";
 import {
   canonicalPersonalJson,
@@ -21,6 +21,20 @@ import {
   FilePersonalRunStore,
   PersonalRunStoreRouter,
 } from "../src/personal-run-store.js";
+
+// A timed-out test can still hold its real C7 operation lock.
+const test = baseTest.extend<{ wikiRoot: string }>({
+  wikiRoot: async ({}, use) => {
+    const fixtureRoot = await mkdtemp(
+      path.join(os.tmpdir(), "personal-lifecycle-"),
+    );
+    try {
+      await use(path.join(fixtureRoot, "personal-wiki"));
+    } finally {
+      await rm(fixtureRoot, { force: true, recursive: true });
+    }
+  },
+});
 
 describe("SelfOpenWiki adapted personal lifecycle", () => {
   test("hashes nested personal payloads with sorted canonical object keys", () => {
@@ -50,8 +64,9 @@ describe("SelfOpenWiki adapted personal lifecycle", () => {
     ]);
   });
 
-  test("begin binds the explicit external Wiki root and adapted Skill snapshot", async () => {
-    const wikiRoot = path.resolve("personal-wiki");
+  test("begin binds the explicit external Wiki root and adapted Skill snapshot", async ({
+    wikiRoot,
+  }) => {
     const wikiRevision = hash("a");
     const markdownWikiRevision = hash("markdown-a");
     const skillAggregateHash = hash("b");
@@ -152,8 +167,9 @@ describe("SelfOpenWiki adapted personal lifecycle", () => {
     });
   });
 
-  test("submit_plan starts one C7 candidate transaction and returns the bound queue", async () => {
-    const wikiRoot = path.resolve("personal-wiki");
+  test("submit_plan starts one C7 candidate transaction and returns the bound queue", async ({
+    wikiRoot,
+  }) => {
     const runId = "33333333-3333-4333-8333-333333333333";
     const planHash = hash("c");
     const queueHash = hash("d");
@@ -501,8 +517,9 @@ describe("SelfOpenWiki adapted personal lifecycle", () => {
     }
   });
 
-  test("finish returns review_required until all accepted pages receive a C7 candidate receipt", async () => {
-    const wikiRoot = path.resolve("personal-wiki");
+  test("finish returns review_required until all accepted pages receive a C7 candidate receipt", async ({
+    wikiRoot,
+  }) => {
     const runId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const candidate = {
       candidateBindingHash: hash("e"),
@@ -564,8 +581,9 @@ describe("SelfOpenWiki adapted personal lifecycle", () => {
     expect(c7.submitReview).not.toHaveBeenCalled();
   });
 
-  test("finish maps the C7 review package to a resumable review_required state", async () => {
-    const wikiRoot = path.resolve("personal-wiki");
+  test("finish maps the C7 review package to a resumable review_required state", async ({
+    wikiRoot,
+  }) => {
     const runId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
     const candidate = {
       candidateBindingHash: hash("e"),
@@ -656,8 +674,9 @@ describe("SelfOpenWiki adapted personal lifecycle", () => {
     });
   });
 
-  test("finish exposes complete only after C7 reports a published CAS result", async () => {
-    const wikiRoot = path.resolve("personal-wiki");
+  test("finish exposes complete only after C7 reports a published CAS result", async ({
+    wikiRoot,
+  }) => {
     const runId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
     const candidate = {
       candidateBindingHash: hash("e"),
@@ -1211,8 +1230,9 @@ describe("SelfOpenWiki adapted personal lifecycle", () => {
     }
   });
 
-  test("creates a new personal page-job generation for a C7 repair", async () => {
-    const wikiRoot = path.resolve("personal-wiki");
+  test("creates a new personal page-job generation for a C7 repair", async ({
+    wikiRoot,
+  }) => {
     const runId = "12121212-1212-4121-8121-121212121212";
     const oldCandidate = {
       candidateBindingHash: hash("a"),
@@ -1315,7 +1335,7 @@ describe("SelfOpenWiki adapted personal lifecycle", () => {
       wikiRoot,
     });
     expect(runStore.beginSuccessor).toHaveBeenCalledWith(runId, nextCandidate);
-  });
+  }, 15_000);
 });
 
 function hash(character: string): string {

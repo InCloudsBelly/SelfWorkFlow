@@ -170,6 +170,35 @@ corepack pnpm@10.33.2 --dir visualizer/zxh_wiki_viewer install --frozen-lockfile
 corepack pnpm@10.33.2 --dir visualizer/zxh_wiki_viewer run build
 ```
 
+For a fresh checkout use the complete build and verification command from
+this module directory, after initializing the OpenWiki and Viewer submodules.
+
+```powershell
+node scripts/setup.mjs --with-mcp
+```
+
+The MCP validates links and shared heading IDs with the pinned Viewer's
+Markdown pipeline. Keep the Viewer checkout and its frozen dependencies
+alongside the server. Ordinary navigation and search show human articles.
+Contracts are reachable by full path and contextual Markdown links. Paired
+pages declare reciprocal paths and the same nonempty companion_anchors.
+Existing single-track pages can still be read and validated.
+
+To exercise the UI after building, run the following in the Viewer directory
+with a local Viewer running on port 3000. The browser test uses a synthetic
+Wiki in a separate Chromium profile and writes its own navigation log.
+
+```powershell
+node --test tests/*.test.mjs
+node tests/dual-track-navigation.browser.mjs http://127.0.0.1:3000/wiki/local "$env:TEMP/wiki-browser"
+```
+
+External HTML is optional and disabled by default. For a trusted local preview
+bind the server to loopback, set SELFOPENWIKI_ENABLE_LOCAL_INTERACTIVE_HTML=1
+and point SELFOPENWIKI_INTERACTIVE_ROOT at an absolute local directory containing
+vsm-interactive-guide.html. The preview uses a sandbox. The file is neither
+distributed with the Viewer nor verified against a Wiki revision.
+
 The MCP entry is `self-openwiki\mcp-server\dist\index.js`. It reads the
 selected Wiki root from the local storage config; it does not embed a Wiki
 path and it does not modify the upstream submodule. Capability verification is

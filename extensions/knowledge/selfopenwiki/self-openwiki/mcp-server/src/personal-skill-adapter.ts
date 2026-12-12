@@ -174,6 +174,17 @@ export async function assertPersonalCompatibility(
   ) {
     throw new Error("Personal compatibility tool bindings are incomplete.");
   }
+  const expectedBindings = computePersonalToolBindings();
+  for (const name of PERSONAL_TOOL_NAMES) {
+    if (
+      canonicalPersonalJson(manifest.toolBindings[name]) !==
+      canonicalPersonalJson(expectedBindings[name])
+    ) {
+      throw new Error(
+        `Personal compatibility implementation mapping is stale: ${name}.`,
+      );
+    }
+  }
   const packageJson = JSON.parse(
     await readFile(
       path.join(path.resolve(options.openWikiRoot), "package.json"),
@@ -228,12 +239,6 @@ export async function assertPersonalCompatibility(
     const binding = manifest.toolBindings[name];
     if (binding === undefined)
       throw new Error("Personal tool binding is missing.");
-    const expected = computePersonalToolBindings()[name];
-    if (canonicalPersonalJson(binding) !== canonicalPersonalJson(expected)) {
-      throw new Error(
-        `Personal compatibility implementation mapping is stale: ${name}.`,
-      );
-    }
     const [implementationPath, anchor] = binding.implementation.split("#");
     if (!implementationPath || !anchor) {
       throw new Error(

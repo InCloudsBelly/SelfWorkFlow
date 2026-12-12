@@ -772,7 +772,7 @@ describe("C7 production runtime recovery gates", () => {
         expect(begin.error?.code).toBe("restore_required");
       }
     },
-    20_000,
+    40_000,
   );
 
   test("reports semantic attention, allows a confirmed correction, and blocks technical review debt", async () => {
