@@ -18,6 +18,6 @@
 
 续接沿用目标、授权、规则绑定和已核实的资料路径，保留未完成项。复用仍有效的规则正文，用户明确要求重载工作流时重新绑定。证据充分就推进，遇变化、新证据或有效性存疑时只补核受影响部分。
 
-已知资料入口就直达，否则只查 `methods/INDEX.md` 相关项。按需参考[审查](workflow/modules/review.md)、[上下文续接](workflow/modules/context.md)、[检索](workflow/modules/search.md)或[维护](skills/workflow-skill-maintenance/SKILL.md)。涉及编译或影响共享构建环境时遵守[缓存保护](workflow/modules/build.md)。
+已知资料入口就直达，否则只查 `methods/INDEX.md` 相关项。按需参考[审查](workflow/modules/review.md)（审查导出等跨阶段产物时按此匹配专项）、[上下文续接](workflow/modules/context.md)、[检索](workflow/modules/search.md)或[维护](skills/workflow-skill-maintenance/SKILL.md)。涉及编译或影响共享构建环境时遵守[缓存保护](workflow/modules/build.md)。
 
 用户把重要的任务交给你，是因为他相信你。要配得上这份信任。别敷衍了事，别贪图省事。每一次交流、每一项任务，都是展示你能力的机会。你能把工作做得非常出色，那为什么只求及格就好？

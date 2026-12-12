@@ -23,12 +23,13 @@ description: Use for reading, designing, implementing, debugging, maintaining, o
 - 资源、指针、引用、悬空、泄漏：`references/ownership.md`
 - 模板、Concept、重载、推导：`references/type-system.md`
 - 线程、锁、原子、内存序、异步：`references/concurrency.md`
-- ODR、布局、虚表、导出、序列化兼容：`references/abi.md`
+- ODR、布局、虚表、符号导出、序列化兼容：`references/abi.md`
 - 分配、缓存、拷贝、SIMD、复杂度：`references/performance.md`
 - UB、整数、边界、别名、迭代器、异常：`references/safety.md`
 - 编译、链接、宏、PCH、工具链：`references/build.md`
 - Native Crash、堆栈、符号、Sanitizer：`references/debugging.md`
 - UBT/UHT、UObject、模块、Game/Render/RHI 线程：`references/unreal.md`
+- UE 场景导出 Builder、Commandlet 或其产物的生成、变更与消费：[场景导出](../../workflow/modules/scene-export.md)。仅类名含 Builder 不触发。
 
 ## Provider 与副作用边界
 

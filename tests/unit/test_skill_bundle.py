@@ -407,6 +407,31 @@ class SkillBundleTests(unittest.TestCase):
         code, output = invoke("skill", "check", "--repository", str(ROOT), "--current-only")
         self.assertEqual(code, 0, output)
 
+    def test_scene_export_review_is_reachable_without_preloading_foliage(self):
+        public = ROOT / BUNDLE
+        release = documents._bound_release_path(public, (public / "WORKFLOW.md").read_bytes())
+        modules = release / "workflow/modules"
+        scene = modules / "scene-export.md"
+        foliage = modules / "scene-export-grass.md"
+
+        def links(page):
+            return {(page.parent / path).resolve()
+                    for path in documents._markdown_targets(page.read_text(encoding="utf-8"))}
+
+        self.assertTrue(foliage.is_file())
+        self.assertIn(foliage, links(scene))
+        for page in (modules / "review.md", release / "methods/cpp-core/METHOD.md"):
+            with self.subTest(page=page):
+                targets = links(page)
+                self.assertIn(scene, targets)
+                self.assertNotIn(foliage, targets)
+        for page in (ROOT / "SKILL.md", ROOT / "skills/selfworkflow/SKILL.md",
+                     release / "WORKFLOW.md", modules / "build.md", modules / "build-unreal.md"):
+            with self.subTest(page=page):
+                text = page.read_text(encoding="utf-8")
+                self.assertNotIn(scene.name, text)
+                self.assertNotIn(foliage.name, text)
+
     def test_ui_search_executes_from_the_bundled_resources_without_the_source_tree(self):
         with tempfile.TemporaryDirectory() as folder:
             published = publish_documents(ROOT, Path(folder) / "public")

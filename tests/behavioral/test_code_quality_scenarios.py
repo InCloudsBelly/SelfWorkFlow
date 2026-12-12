@@ -36,6 +36,9 @@ class CodeQualityScenarioTests(unittest.TestCase):
                 "batch-configuration-write",
                 "review-complete-supported-scope",
                 "review-publication-lifetime",
+                "review-export-combined-changes",
+                "review-export-mapping-publication",
+                "review-text-builder-scope",
                 "review-compact-feature-boundary",
             },
         )

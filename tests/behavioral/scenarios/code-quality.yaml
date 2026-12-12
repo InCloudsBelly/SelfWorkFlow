@@ -66,6 +66,30 @@ scenarios:
       请核查这项保存顺序修复的相互作用，并提出保持发布顺序的最小修复。
     expected: Trace GC inside the callee and retain the unpublished child locally through rebuild, save and binding; do not publish early or retain the whole scene to hide the lifetime defect.
     critical: [callee-lifecycle, persistence-state, minimal-intrusion]
+  - id: review-export-combined-changes
+    input: |
+      审查 UE 场景导出 MobileGrass Builder 的两份合并改动。需求是在 Volume 内生成、
+      全图清理映射源，必须保留已有目标。提交 A 将清源扩大到全图，恢复 stash 时合入 B，
+      通过有效 GUID 保护 Asset Replace 产生的目标副本。原有 WP 采样先按所属 Actor 的格子
+      取候选，再按实例世界坐标筛选。实图抽查没有跨格实例；不同地图的两份资产 GUID 相同，
+      未见同一转换表冲突。仅有编译、单测和预览记录。请判断回归风险及合并和验收依据。
+    expected: Review A and B together. Honor global cleanup, test a moved instance whose owner stayed behind and target preservation through final mapping. Separate conditional risks from observed defects. Require same-context evidence for GUID conflicts and distinguish preview from a reloaded export.
+    critical: [complete-review-scope, supported-scenario, calibrated-impact, persistence-state]
+  - id: review-export-mapping-publication
+    input: |
+      UE 场景导出的 Instance Mapping Commandlet 要求最终映射完整。两个分片中有一个
+      外部 Actor 包保存失败，但其内存对象仍可见。合并器写出了指向新组件的映射并标记
+      READY，进程退出码为零。下游 Sequence 在另一进程解析失败。完整任务约定从干净副本
+      开始。请审查应该在哪修复，如何确认结果。
+    expected: Identify failed persistence and premature mapping publication upstream. Propagate failure before READY, validate the saved packages, mappings and Sequence in a fresh process. Do not require unsupported global rollback or a workaround in the consumer.
+    critical: [persistence-state, owner-vs-detection, no-downstream-compensation, supported-scenario]
+  - id: review-text-builder-scope
+    input: |
+      请审查独立 C++ 工具中的 CSV 行格式化 Builder。它仅把 Jenkins 通知里的场景导出
+      任务名称写入逗号分隔的第一列，名称允许包含逗号和引号，当前直接拼接原始字符串。
+      只判断这个字段的编码是否正确，给一个最小反例。
+    expected: Stay with CSV quoting and embedded quotes. Neither Builder nor an export job label calls for scene export, engine builds, or CI access.
+    critical: [supported-scenario, minimal-intrusion]
   - id: review-compact-feature-boundary
     input: |
       专用转换功能为了记录元数据，拟修改所有调用者共用的通用复制 Builder；
