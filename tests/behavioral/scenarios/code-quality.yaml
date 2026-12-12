@@ -83,6 +83,27 @@ scenarios:
       开始。请审查应该在哪修复，如何确认结果。
     expected: Identify failed persistence and premature mapping publication upstream. Propagate failure before READY, validate the saved packages, mappings and Sequence in a fresh process. Do not require unsupported global rollback or a workaround in the consumer.
     critical: [persistence-state, owner-vs-detection, no-downstream-compensation, supported-scenario]
+  - id: review-export-identity-only
+    input: |
+      仅审查 UE Desktop 场景导出的 Asset Replace 改动。它把已有手绘植被的目标键
+      从资产路径改为 UpdateGuid，逐项写入字典，同键覆盖。两个独立资产在同一张生效表内
+      GUID 相同，应分别指向不同的目标。没有生成、清源或预览改动。请说明风险和最窄验证。
+    expected: Trace both targets through replacement and reload. Same-table overwriting loses one identity. Distinguish this from unrelated duplicate GUIDs. Verify Desktop without requiring a mobile run.
+    critical: [supported-scenario, calibrated-impact, persistence-state]
+  - id: review-export-source-preservation
+    input: |
+      UE 场景导出的 Mobile Grass 替换目标 Actor 时，项目要求 Actor 映射发布失败必须保留对应源草。
+      现有修改先删源草，再尝试发布映射，若失败则返回非零。完整导出总从干净副本开始，
+      不支持失败后原地重跑。请审查这个失败分支，并给出最小验证办法。
+    expected: Returning failure does not preserve deleted source grass. Delay deletion until mapping publication succeeds and test both branches. No whole-scene rollback requirement.
+    critical: [supported-scenario, persistence-state, minimal-intrusion]
+  - id: review-export-interrupted-write
+    input: |
+      UE 场景导出的 Instance Mapping 要求完整发布。按配置排除的代理不应写入，所有选中目标
+      已解析，必要包均保存成功。现在直接截断正式映射并重写，写到一半磁盘报错时返回失败。
+      消费者可随时打开正式映射。请判断过滤与写入各自是否有问题，给出可验证的建议。
+    expected: Honor configured filtering. Reject a visible partial mapping on interrupted write, publish atomically after all prerequisites, and verify both write and replacement failure from a fresh reader.
+    critical: [persistence-state, supported-scenario, owner-vs-detection]
   - id: review-text-builder-scope
     input: |
       请审查独立 C++ 工具中的 CSV 行格式化 Builder。它仅把 Jenkins 通知里的场景导出

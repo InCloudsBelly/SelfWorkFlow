@@ -1,4 +1,5 @@
 from pathlib import Path
+import hashlib
 import json
 import csv
 import os
@@ -11,11 +12,28 @@ from unittest import mock
 
 from selfworkflow.adapters import AdapterError, build_runtime
 from selfworkflow.cli import main
+from selfworkflow.documents import _markdown_targets
 from selfworkflow.v3.catalog import compile_catalog as compile_v3_catalog
 
 
 class RuntimeSnapshotTests(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[2]
+
+    def _assert_scene_export_links(self, runtime, manifest):
+        entries = {item["path"]: item["sha256"] for item in manifest["files"]}
+        scene = "workflow/modules/scene-export.md"
+        grass = "workflow/modules/scene-export-grass.md"
+        for caller, target in (
+            ("workflow/modules/review.md", scene),
+            ("skills/cpp-core/SKILL.md", scene),
+            (scene, grass),
+        ):
+            with self.subTest(profile=manifest["profile"], caller=caller):
+                page = runtime / caller
+                paths = _markdown_targets(page.read_text(encoding="utf-8"))
+                self.assertIn((runtime / target).resolve(), {(page.parent / p).resolve() for p in paths})
+                self.assertIn(target, entries)
+                self.assertEqual(hashlib.sha256((runtime / target).read_bytes()).hexdigest(), entries[target])
 
     def test_tea_publishes_one_assessment_entry_and_complete_knowledge_index(self):
         import yaml
@@ -42,7 +60,6 @@ class RuntimeSnapshotTests(unittest.TestCase):
                 self.assertIs(metadata["policy"]["allow_implicit_invocation"], False)
 
     def test_optional_method_references_resolve_in_runtime_and_document_packages(self):
-        import hashlib
         import re
         import yaml
         from selfworkflow.documents import publish_documents
@@ -51,6 +68,7 @@ class RuntimeSnapshotTests(unittest.TestCase):
             root = Path(temporary)
             runtime = root / "runtime"
             manifest = build_runtime(self.ROOT, runtime, "layout-regression", profile="core")
+            self._assert_scene_export_links(runtime, manifest)
             publication = publish_documents(self.ROOT, root / "public")
             documents = Path(publication["documentRoot"])
             entries = {item["path"]: item["sha256"] for item in manifest["files"]}
@@ -64,8 +82,19 @@ class RuntimeSnapshotTests(unittest.TestCase):
                     with self.subTest(carrier=carrier, caller=caller):
                         rule = package / directory / caller / filename
                         body = rule.read_text(encoding="utf-8")
-                        references = [(path, rule.parent) for path in re.findall(r"\]\(([^)\n]+/(?:SKILL|METHOD)\.md)\)", body)]
-                        references += [(path, package) for path in re.findall(r"`([^`\n]+/(?:SKILL|METHOD)\.md)`", body)]
+                        # Both carriers can be documented in one sentence, either
+                        # as full paths or as a directory followed by entry names.
+                        references = [(path, rule.parent) for path in _markdown_targets(body)
+                                      if path.endswith("/" + filename)]
+                        for sentence in re.split(r"[。\n]", body):
+                            prefix = None
+                            for token in re.findall(r"`([^`]+)`", sentence):
+                                if token.endswith("/"):
+                                    prefix = token
+                                elif token.endswith("/" + filename):
+                                    references.append((token, package))
+                                elif token == filename and prefix:
+                                    references.append((prefix + filename, package))
                         self.assertEqual(len(references), 1, caller)
                         reference, base = references[0]
                         target = (base / reference).resolve()
@@ -213,6 +242,7 @@ class RuntimeSnapshotTests(unittest.TestCase):
             knowledge = build_runtime(
                 self.ROOT, root / "knowledge", "0.1.0.dev0", profile="knowledge"
             )
+            self._assert_scene_export_links(root / "knowledge", knowledge)
             maintainer = build_runtime(
                 self.ROOT, root / "maintainer", "0.1.0.dev0", profile="maintainer"
             )

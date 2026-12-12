@@ -63,6 +63,8 @@ _CORE_PATHS = (
     "workflow/modules/codegraph-update.md",
     "workflow/modules/codegraph-recovery.md",
     "workflow/modules/review.md",
+    "workflow/modules/scene-export.md",
+    "workflow/modules/scene-export-grass.md",
     "workflow/modules/knowledge.md",
     "workflow/modules/artifacts.md",
     "workflow/pipeline.yaml",
