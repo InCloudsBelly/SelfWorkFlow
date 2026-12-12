@@ -179,10 +179,10 @@ class SubmoduleProfileTests(unittest.TestCase):
                 _git(parent / relative, "checkout", "--detach", first)
             wiki_paths = (
                 "extensions/knowledge/selfopenwiki/upstream/openwiki",
-                "extensions/knowledge/selfopenwiki/upstream/Humanizer-zh",
                 "extensions/knowledge/selfopenwiki/visualizer/zxh_wiki_viewer",
             )
-            for relative in wiki_paths:
+            writing_path = "extensions/knowledge/selfopenwiki/upstream/Humanizer-zh"
+            for relative in (*wiki_paths, writing_path):
                 _git(parent, "-c", "protocol.file.allow=always", "submodule", "add", str(tea_remote), relative)
                 _git(parent / relative, "checkout", "--detach", first)
             _git(parent, "add", ".gitmodules", "dependencies/upstream/tea", "dependencies/upstream/matt-pocock-skills", "dependencies/upstream/ponytail", "dependencies/upstream/anthropic-skills", *(f"dependencies/upstream/{name}" for name in community), *wiki_paths)
@@ -209,6 +209,7 @@ class SubmoduleProfileTests(unittest.TestCase):
                 clone, "normal", runtime_profile="knowledge", runner=_file_transport_runner,
             )
             self.assertEqual(knowledge_result["runtimeProfile"], "knowledge")
+            self.assertFalse((clone / writing_path / ".git").exists())
             for relative in wiki_paths:
                 self.assertEqual(_git(clone / relative, "rev-parse", "HEAD").stdout.strip(), first)
             dirty = clone / wiki_paths[0] / "content.txt"

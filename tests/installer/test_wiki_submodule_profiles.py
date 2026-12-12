@@ -14,12 +14,11 @@ class WikiSubmoduleProfileTests(unittest.TestCase):
         self.assertEqual(extra, (
             ("git", "submodule", "sync", "--", "extensions/knowledge/selfopenwiki/upstream/openwiki"),
             ("git", "submodule", "update", "--init", "--", "extensions/knowledge/selfopenwiki/upstream/openwiki"),
-            ("git", "submodule", "sync", "--", "extensions/knowledge/selfopenwiki/upstream/Humanizer-zh"),
-            ("git", "submodule", "update", "--init", "--", "extensions/knowledge/selfopenwiki/upstream/Humanizer-zh"),
             ("git", "submodule", "sync", "--", "extensions/knowledge/selfopenwiki/visualizer/zxh_wiki_viewer"),
             ("git", "submodule", "update", "--init", "--", "extensions/knowledge/selfopenwiki/visualizer/zxh_wiki_viewer"),
         ))
         self.assertNotIn("--remote", [part for command in wiki for part in command])
+        self.assertFalse(any("Humanizer-zh" in part for command in wiki for part in command))
 
     def test_invalid_runtime_profile_is_rejected_before_git(self):
         with self.assertRaisesRegex(SubmoduleProfileError, "runtime-profile-invalid"):

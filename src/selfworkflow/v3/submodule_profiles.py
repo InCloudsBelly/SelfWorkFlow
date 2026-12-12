@@ -21,7 +21,6 @@ _NORMAL_PATHS = (
 )
 _WIKI_PATHS = (
     "extensions/knowledge/selfopenwiki/upstream/openwiki",
-    "extensions/knowledge/selfopenwiki/upstream/Humanizer-zh",
     "extensions/knowledge/selfopenwiki/visualizer/zxh_wiki_viewer",
 )
 

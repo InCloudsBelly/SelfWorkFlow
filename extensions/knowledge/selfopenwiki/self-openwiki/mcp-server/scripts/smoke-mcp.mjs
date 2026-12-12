@@ -8,9 +8,11 @@ import {
   mkdtemp,
   open,
   readFile,
+  realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -25,7 +27,6 @@ const serverRoot = path.resolve(
   "..",
 );
 const repositoryRoot = path.dirname(serverRoot);
-const smokeRoot = path.resolve(repositoryRoot, "..", "..");
 const runtimeRoot = path.join(repositoryRoot, "runtime");
 const expectedStagedPath = path.join(runtimeRoot, ".verified-capabilities.tmp");
 const stagedPath = path.resolve(
@@ -36,9 +37,9 @@ if (stagedPath !== expectedStagedPath) {
 }
 
 await mkdir(runtimeRoot, { recursive: true });
-const temporaryRuntime = await mkdtemp(
-  path.join(smokeRoot, "self-openwiki-smoke-"),
-);
+// Deep worktree paths can exceed the Win32 helper's path limit when the
+// publisher appends a recovery journal, run ID and atomic file suffix.
+const temporaryRuntime = await mkdtemp(path.join(await realpath(tmpdir()), "sw-smoke-"));
 const wikiRoot = temporaryRuntime;
 const storageRuntimeRoot = `${wikiRoot}.selfopenwiki`;
 const smokeId = randomUUID();

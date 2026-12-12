@@ -7,6 +7,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const DOMAIN = "selfopenwiki-parent-source-manifest-v1\0";
 const COMMIT = /^[0-9a-f]{40}$/u;
+const WRITING_GITLINK = "upstream/Humanizer-zh";
+// Do not allow Git discovery to fall back to the parent even if a checkout
+// disappears between the filesystem check and the nested Git invocation.
+const NESTED_GIT = ["--git-dir=.git", "--work-tree=."];
 const ALLOWED_ROOTS = [
   ".gitignore",
   ".gitmodules",
@@ -30,7 +34,7 @@ const ALLOWED_ROOTS = [
   "self-openwiki/",
   "test/",
   "upstream/openwiki",
-  "upstream/Humanizer-zh",
+  WRITING_GITLINK,
   "visualizer/",
 ];
 const LAYERS = ["head", "index", "worktree"];
@@ -41,10 +45,7 @@ const DERIVED_PATHS = new Set([
 
 // Runtime verification follows the module bytes that execute. Git's three-layer
 // manifest below remains available for provenance, but staging is not deployment.
-export function computeModuleSourceManifestSync(repositoryRoot) {
-  const root = resolve(repositoryRoot);
-  const index = readIndex(root);
-  const head = readHead(root);
+function moduleSources(root, index, head, worktreeEntries) {
   const gitlinkPaths = new Set(
     [...head, ...index].flatMap(([name, records]) =>
       (Array.isArray(records) ? records : [records]).some(
@@ -54,18 +55,29 @@ export function computeModuleSourceManifestSync(repositoryRoot) {
         : [],
     ),
   );
-  const records = [];
   const paths = [
     ...new Set([
-      ...readWorktreePaths(root, gitlinkPaths),
+      ...readWorktreePaths(root, gitlinkPaths, worktreeEntries),
       ...[...head.keys()].filter(
         (name) =>
           ![...gitlinkPaths].some((gitlink) => name.startsWith(`${gitlink}/`)),
       ),
       ...gitlinkPaths,
     ]),
-  ].filter((name) => !DERIVED_PATHS.has(name));
+  ].filter((name) =>
+    !DERIVED_PATHS.has(name) &&
+    // The writing checkout is only used to maintain the offline Skill.
+    // Keep its gitlink in the three-layer provenance manifest.
+    !(name === WRITING_GITLINK && gitlinkPaths.has(name)),
+  );
   paths.sort((left, right) => Buffer.from(left).compare(Buffer.from(right)));
+  return { paths, gitlinkPaths };
+}
+
+export function computeModuleSourceManifestSync(repositoryRoot) {
+  const root = resolve(repositoryRoot);
+  const { paths, gitlinkPaths } = moduleSources(root, readIndex(root), readHead(root));
+  const records = [];
   for (const sourcePath of paths) {
     const isGitlink = gitlinkPaths.has(sourcePath);
     const record = readWorktreeRecord(
@@ -80,6 +92,7 @@ export function computeModuleSourceManifestSync(repositoryRoot) {
       const nestedPaths = [
         ...new Set([
           ...git(nestedRoot, [
+            ...NESTED_GIT,
             "ls-files",
             "--cached",
             "--others",
@@ -88,7 +101,7 @@ export function computeModuleSourceManifestSync(repositoryRoot) {
             "--",
             ".",
           ]),
-          ...git(nestedRoot, ["ls-tree", "-r", "-z", "HEAD", "--", "."]).map(
+          ...git(nestedRoot, [...NESTED_GIT, "ls-tree", "-r", "-z", "HEAD", "--", "."]).map(
             (entry) => {
               const tab = entry.indexOf("\t");
               if (tab < 0)
@@ -139,43 +152,20 @@ export async function computeModuleSourceManifest(repositoryRoot) {
       ".",
     ]),
   ]);
-  const index = readIndex(root, indexEntries);
-  const head = readHead(root, headEntries);
-  const gitlinkPaths = new Set(
-    [...head, ...index].flatMap(([name, records]) =>
-      (Array.isArray(records) ? records : [records]).some(
-        (record) => record.mode === "160000",
-      )
-        ? [name]
-        : [],
-    ),
+  const { paths, gitlinkPaths } = moduleSources(
+    root, readIndex(root, indexEntries), readHead(root, headEntries), worktreeEntries,
   );
-  const paths = [
-    ...new Set([
-      ...readWorktreePaths(root, gitlinkPaths, worktreeEntries),
-      ...[...head.keys()].filter(
-        (name) =>
-          ![...gitlinkPaths].some((gitlink) => name.startsWith(`${gitlink}/`)),
-      ),
-      ...gitlinkPaths,
-    ]),
-  ].filter((name) => !DERIVED_PATHS.has(name));
-  paths.sort((left, right) => Buffer.from(left).compare(Buffer.from(right)));
   const records = (
     await Promise.all(
       paths.map(async (sourcePath) => {
         let observation;
         let nestedEntries;
         if (gitlinkPaths.has(sourcePath)) {
-          const nestedRoot = resolve(root, sourcePath);
-          const stat = lstatSync(nestedRoot, { throwIfNoEntry: false });
-          if (stat === undefined) return null;
-          assertNoReparsePath(root, nestedRoot);
-          if (stat.isSymbolicLink() || !stat.isDirectory())
-            throw new Error("The module gitlink must be a real directory.");
+          const nestedRoot = gitlinkRoot(root, sourcePath);
           const [commit, tracked, nestedHead] = await Promise.all([
-            runGit(nestedRoot, ["rev-parse", "HEAD"]),
+            runGit(nestedRoot, [...NESTED_GIT, "rev-parse", "HEAD"]),
             runGit(nestedRoot, [
+              ...NESTED_GIT,
               "ls-files",
               "--cached",
               "--others",
@@ -184,7 +174,7 @@ export async function computeModuleSourceManifest(repositoryRoot) {
               "--",
               ".",
             ]),
-            runGit(nestedRoot, ["ls-tree", "-r", "-z", "HEAD", "--", "."]),
+            runGit(nestedRoot, [...NESTED_GIT, "ls-tree", "-r", "-z", "HEAD", "--", "."]),
           ]);
           // Dirty/staging status is not part of the module-content identity.
           observation = { commit: commit.join("\0").trim(), dirty: false };
@@ -292,7 +282,6 @@ function readHead(root, entries = git(root, ["ls-tree", "-r", "-z", "HEAD", "--"
       .normalize("NFC");
     if (isOperationalPath(sourcePath)) continue;
     validateAllowedPath(sourcePath);
-    validateAllowedPath(sourcePath);
     if (result.has(sourcePath))
       throw new Error("Duplicate parent source path.");
     result.set(
@@ -315,7 +304,6 @@ function readIndex(root, entries = git(root, ["ls-files", "-s", "-z", "--", "."]
       .replaceAll("\\", "/")
       .normalize("NFC");
     if (isOperationalPath(sourcePath)) continue;
-    validateAllowedPath(sourcePath);
     validateAllowedPath(sourcePath);
     if (![0, 1, 2, 3].includes(stage) || !COMMIT.test(object)) {
       throw new Error("The parent index entry is invalid.");
@@ -379,35 +367,36 @@ function isOperationalPath(sourcePath) {
   );
 }
 
-function readWorktreeRecord(root, sourcePath, indexMode, observation) {
-  const absolute = resolve(root, ...sourcePath.split("/"));
-  if (!isWithin(root, absolute))
-    throw new Error("The parent source path escapes the repository.");
-  let stats;
-  try {
-    stats = lstatSync(absolute);
-  } catch (error) {
-    if (error?.code === "ENOENT") return absentRecord(sourcePath, "worktree");
-    throw error;
-  }
-  assertNoReparsePath(root, absolute);
-  if (indexMode === "160000") {
+function gitlinkRoot(root, sourcePath) {
+  const absolute = resolve(root, sourcePath);
+  const stats = lstatSync(absolute, { throwIfNoEntry: false });
+  if (stats) {
+    assertNoReparsePath(root, absolute);
     if (stats.isSymbolicLink() || !stats.isDirectory()) {
       throw new Error(
         `The parent gitlink is not a real directory: ${sourcePath}.`,
       );
     }
-  } else if (stats.isSymbolicLink() || stats.isDirectory()) {
-    throw new Error(
-      `The parent source path is not a regular file: ${sourcePath}.`,
-    );
+    const marker = lstatSync(resolve(absolute, ".git"), { throwIfNoEntry: false });
+    if (marker?.isFile() || marker?.isDirectory()) return absolute;
+    if (marker) throw new Error(`Invalid gitlink metadata: ${sourcePath}.`);
   }
+  if (sourcePath === WRITING_GITLINK) return null;
+  throw new Error(`Submodule not initialized: ${sourcePath}.`);
+}
+
+function readWorktreeRecord(root, sourcePath, indexMode, observation) {
+  const absolute = resolve(root, ...sourcePath.split("/"));
+  if (!isWithin(root, absolute))
+    throw new Error("The parent source path escapes the repository.");
   if (indexMode === "160000") {
-    const nestedRoot = absolute;
-    const commit = observation?.commit ?? gitText(nestedRoot, ["rev-parse", "HEAD"]);
+    const nestedRoot = observation ? absolute : gitlinkRoot(root, sourcePath);
+    if (nestedRoot === null) return absentRecord(sourcePath, "worktree");
+    const commit = observation?.commit ?? gitText(nestedRoot, [...NESTED_GIT, "rev-parse", "HEAD"]);
     if (!COMMIT.test(commit))
       throw new Error("The nested Submodule commit is invalid.");
     const dirty = observation?.dirty ?? (gitText(nestedRoot, [
+      ...NESTED_GIT,
       "status",
       "--porcelain",
       "--untracked-files=all",
@@ -423,6 +412,14 @@ function readWorktreeRecord(root, sourcePath, indexMode, observation) {
       stage: 0,
       worktreeDirty: dirty,
     };
+  }
+  const stats = lstatSync(absolute, { throwIfNoEntry: false });
+  if (!stats) return absentRecord(sourcePath, "worktree");
+  assertNoReparsePath(root, absolute);
+  if (!stats.isFile()) {
+    throw new Error(
+      `The parent source path is not a regular file: ${sourcePath}.`,
+    );
   }
   const bytes = readFileSync(absolute);
   const mode = stats.mode & 0o111 ? "100755" : "100644";
@@ -680,6 +677,7 @@ function gitEnvironment() {
   const nullDevice = process.platform === "win32" ? "NUL" : "/dev/null";
   for (const key of [
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
     "GIT_CONFIG_PARAMETERS",
     "GIT_DIR",
     "GIT_INDEX_FILE",

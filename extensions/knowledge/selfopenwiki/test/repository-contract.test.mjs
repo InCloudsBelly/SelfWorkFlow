@@ -21,7 +21,7 @@ const frozenUpstreamCommit = "d3b953e6ed14fcc90e2cc4eec2396bce7970f69b";
 const officialUpstreamUrl = "https://github.com/langchain-ai/openwiki.git";
 const personalVisualizerUrl =
   "https://github.com/InCloudsBelly/zxh_wiki_viewer.git";
-const personalVisualizerBranch = "main";
+const writingSkill = "upstream/Humanizer-zh";
 
 function requirePath(path, description) {
   assert.equal(existsSync(path), true, `missing ${description}: ${path}`);
@@ -98,9 +98,10 @@ function assertNoPrivateBindings(candidateRelativePaths) {
 
   for (const relativePath of candidateRelativePaths) {
     const path = join(repositoryRoot, ...relativePath.split("/"));
-    const stats = lstatSync(path);
+    const stats = lstatSync(path, { throwIfNoEntry: false });
+    if (!stats && relativePath === writingSkill) continue;
     if (
-      ["upstream/openwiki", "visualizer/zxh_wiki_viewer"].includes(
+      ["upstream/openwiki", writingSkill, "visualizer/zxh_wiki_viewer"].includes(
         relativePath.replace(/\/$/u, ""),
       )
     ) {
@@ -168,7 +169,7 @@ test("root package identifies the Windows SelfOpenWiki v0.1 toolchain", () => {
   assert.equal(globalJson.sdk?.allowPrerelease, false);
 });
 
-test("OpenWiki production and personal visualizer submodules are configured", () => {
+test("Wiki pins two runtime checkouts and declares the optional writing source", () => {
   const parentRoot = realpathSync.native(git(["rev-parse", "--show-toplevel"]));
   const prefix = git(["rev-parse", "--show-prefix"]);
   const gitmodulesPath = join(parentRoot, ".gitmodules");
@@ -199,9 +200,10 @@ test("OpenWiki production and personal visualizer submodules are configured", ()
       .filter(row => row.startsWith(`submodule.${prefix}`))
       .sort(),
     [
+      `submodule.${prefix}${writingSkill}.path ${prefix}${writingSkill}`,
+      `submodule.${prefix}${writingSkill}.url https://github.com/op7418/Humanizer-zh.git`,
       `submodule.${prefix}upstream/openwiki.path ${prefix}upstream/openwiki`,
       `submodule.${prefix}upstream/openwiki.url ${officialUpstreamUrl}`,
-      `submodule.${prefix}visualizer/zxh_wiki_viewer.branch ${personalVisualizerBranch}`,
       `submodule.${prefix}visualizer/zxh_wiki_viewer.path ${prefix}visualizer/zxh_wiki_viewer`,
       `submodule.${prefix}visualizer/zxh_wiki_viewer.url ${personalVisualizerUrl}`,
     ],
@@ -225,11 +227,9 @@ test("OpenWiki production and personal visualizer submodules are configured", ()
   const gitFileDirectory = realpathSync.native(
     resolve(dirname(gitFile), gitFileMatch[1]),
   );
-  const parentCommonDirectory = realpathSync.native(
-    resolve(parentRoot, git(["rev-parse", "--git-common-dir"], parentRoot)),
-  );
-  const expectedParentGitDirectory = realpathSync.native(
-    join(parentCommonDirectory, "modules", prefix, "upstream", "openwiki"),
+  // Linked worktrees have their own parent-owned submodule metadata.
+  const moduleGitDirectory = (relative) => realpathSync.native(
+    git(["rev-parse", "--path-format=absolute", "--git-path", `modules/${prefix}${relative}`], parentRoot),
   );
   assert.equal(
     gitFileDirectory,
@@ -238,7 +238,7 @@ test("OpenWiki production and personal visualizer submodules are configured", ()
   );
   assert.equal(
     realpathSync.native(resolve(upstreamPath, git(["rev-parse", "--git-common-dir"], upstreamPath))),
-    expectedParentGitDirectory,
+    moduleGitDirectory("upstream/openwiki"),
     "submodule common metadata must remain parent-owned",
   );
   assert.equal(git(["rev-parse", "HEAD"], upstreamPath), frozenUpstreamCommit);
@@ -270,7 +270,7 @@ test("OpenWiki production and personal visualizer submodules are configured", ()
   );
   assert.equal(
     realpathSync.native(resolve(visualizerPath, git(["rev-parse", "--git-common-dir"], visualizerPath))),
-    realpathSync.native(join(parentCommonDirectory, "modules", prefix, "visualizer", "zxh_wiki_viewer")),
+    moduleGitDirectory("visualizer/zxh_wiki_viewer"),
     "visualizer common metadata must remain parent-owned",
   );
   assert.equal(

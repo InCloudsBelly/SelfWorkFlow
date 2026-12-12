@@ -7,9 +7,13 @@ import { createRequire } from "node:module";
 import { isSupportedNodeVersion, runSetup } from "./setup.mjs";
 import { runInstall } from "./install.mjs";
 import { runVisualize } from "./visualize.mjs";
-import { FROZEN_UPSTREAM_COMMIT } from "./materialize-openwiki.mjs";
+import { FROZEN_UPSTREAM_COMMIT, OFFICIAL_UPSTREAM_URL } from "./materialize-openwiki.mjs";
 
-const moduleRoot = realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."));
+const defaultModuleRoot = realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."));
+const runtimeUpstreams = [
+  ["openwiki", "upstream/openwiki", OFFICIAL_UPSTREAM_URL],
+  ["wiki-viewer", "visualizer/zxh_wiki_viewer", "https://github.com/InCloudsBelly/zxh_wiki_viewer.git"],
+];
 const help = `SelfWorkflow 可选 Wiki 模块
 
 Manage_SelfWorkFlow_Wiki.bat inspect
@@ -24,13 +28,17 @@ setup 要求 Node.js 22.22.0 或更高。
 inspect 只检查源码区，不代表宿主 MCP 已切换。
 `;
 
-function git(root, args) {
+function runGit(root, args) {
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_NOSYSTEM: "1" };
   for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"]) delete env[key];
   return execFileSync("git", args, { cwd: root, env, encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
-export async function inspectModule({ nodeVersion = process.versions.node } = {}) {
+export async function inspectModule({
+  nodeVersion = process.versions.node,
+  moduleRoot = defaultModuleRoot,
+  git = runGit,
+} = {}) {
   const report = {
     moduleRoot, status: "setup-required", hostRegistration: "unverified",
     paths: {
@@ -44,14 +52,17 @@ export async function inspectModule({ nodeVersion = process.versions.node } = {}
   try {
     const sourceRoot = realpathSync(git(moduleRoot, ["rev-parse", "--show-toplevel"]));
     const prefix = path.relative(sourceRoot, moduleRoot).split(path.sep).join("/");
-    for (const relative of ["upstream/openwiki", "visualizer/zxh_wiki_viewer"]) {
+    for (const [id, relative] of runtimeUpstreams) {
       const upstream = path.join(moduleRoot, relative);
+      // Git discovery in an uninitialized submodule would inspect the parent.
+      if (!existsSync(path.join(upstream, ".git"))) return { ...report, reason: "upstream-pin-invalid" };
+      const upstreamGit = args => git(upstream, ["--git-dir=.git", "--work-tree=.", ...args]);
       const listing = git(sourceRoot, ["ls-files", "--stage", "--", `${prefix}/${relative}`]);
       const [mode, commit] = listing.split(/\s+/u);
-      if (mode !== "160000" || git(upstream, ["rev-parse", "HEAD"]) !== commit || git(upstream, ["status", "--porcelain", "--untracked-files=all"]) !== "") {
+      if (mode !== "160000" || upstreamGit(["rev-parse", "HEAD"]) !== commit || upstreamGit(["status", "--porcelain", "--untracked-files=all"]) !== "") {
         return { ...report, reason: "upstream-pin-invalid" };
       }
-      if (relative === "upstream/openwiki" && commit !== FROZEN_UPSTREAM_COMMIT) return { ...report, reason: "upstream-pin-invalid" };
+      if (id === "openwiki" && commit !== FROZEN_UPSTREAM_COMMIT) return { ...report, reason: "upstream-pin-invalid" };
     }
     const manifest = JSON.parse(readFileSync(path.join(moduleRoot, "patches/openwiki/manifest.json"), "utf8"));
     if (manifest.upstream.commit !== FROZEN_UPSTREAM_COMMIT) return { ...report, reason: "upstream-pin-invalid" };
@@ -63,12 +74,8 @@ export async function inspectModule({ nodeVersion = process.versions.node } = {}
     }
     const require = createRequire(path.join(repositoryRoot, "mcp-server/package.json"));
     const lock = require("yaml").parse(readFileSync(path.join(sourceRoot, "dependencies/locks/selfopenwiki.lock.yaml"), "utf8"));
-    const expected = [
-      ["openwiki", "upstream/openwiki", "https://github.com/langchain-ai/openwiki.git"],
-      ["wiki-viewer", "visualizer/zxh_wiki_viewer", "https://github.com/InCloudsBelly/zxh_wiki_viewer.git"],
-    ];
-    if (lock.schemaVersion !== 1 || lock.moduleRoot !== prefix || !Array.isArray(lock.upstreams) || lock.upstreams.length !== 2 || lock.runtimeProfiles?.join(",") !== "knowledge") return { ...report, reason: "module-lock-invalid" };
-    for (const [id, relative, url] of expected) {
+    if (lock.schemaVersion !== 1 || lock.moduleRoot !== prefix || !Array.isArray(lock.upstreams) || lock.upstreams.length !== runtimeUpstreams.length || lock.runtimeProfiles?.join(",") !== "knowledge") return { ...report, reason: "module-lock-invalid" };
+    for (const [id, relative, url] of runtimeUpstreams) {
       const declared = lock.upstreams.find(item => item.id === id);
       if (declared?.path !== `${prefix}/${relative}` || declared.url !== url || declared.revisionSource !== "parent-gitlink" || git(sourceRoot, ["config", "--file", path.join(sourceRoot, ".gitmodules"), "--get", `submodule.${prefix}/${relative}.url`]) !== url) return { ...report, reason: "module-lock-invalid" };
     }
@@ -76,10 +83,14 @@ export async function inspectModule({ nodeVersion = process.versions.node } = {}
     const { loadPersonalCompatibilityManifest, assertPersonalCompatibility } = await import(pathToFileURL(path.join(repositoryRoot, "mcp-server/dist/personal-skill-adapter.js")).href);
     const { TOOL_NAMES } = await import(pathToFileURL(path.join(repositoryRoot, "mcp-server/dist/contracts.js")).href);
     const gate = await loadRuntimeCapabilityGate({ repositoryRoot, openWikiRoot, evidencePath });
-    if (!["openwiki_status", "openwiki_begin", "openwiki_submit_plan", "openwiki_next_page", "openwiki_inspect_page_claims", "openwiki_submit_page", "openwiki_finish"].every(name => gate.isToolVerified(name))) {
+    if (!gate.fingerprint?.moduleHasherHash || !["openwiki_status", "openwiki_begin", "openwiki_submit_plan", "openwiki_next_page", "openwiki_inspect_page_claims", "openwiki_submit_page", "openwiki_finish"].every(name => gate.isToolVerified(name))) {
       return { ...report, reason: "evidence-stale" };
     }
-    await assertPersonalCompatibility(await loadPersonalCompatibilityManifest(repositoryRoot), FROZEN_UPSTREAM_COMMIT, TOOL_NAMES, { repositoryRoot, openWikiRoot });
+    await assertPersonalCompatibility(await loadPersonalCompatibilityManifest(repositoryRoot), FROZEN_UPSTREAM_COMMIT, TOOL_NAMES, {
+      repositoryRoot,
+      openWikiRoot,
+      expectedModuleHasherHash: gate.fingerprint.moduleHasherHash,
+    });
     return { ...report, status: "source-ready" };
   } catch {
     return { ...report, reason: "source-or-evidence-invalid" };

@@ -69,7 +69,7 @@ test("binds tracked, untracked, deleted, and conflict observations", () => {
   }
 });
 
-test("async module verification preserves exact hashes and detects fresh nested bytes", async () => {
+test("runtime verifies OpenWiki bytes independently of the optional writing checkout", async () => {
   const root = fixture();
   const nested = fixture();
   try {
@@ -81,10 +81,22 @@ test("async module verification preserves exact hashes and detects fresh nested 
     assert.deepEqual(baseline, sourceManifest.computeModuleSourceManifestSync(root));
     writeFileSync(join(root, "upstream/Humanizer-zh/docs/guide.md"), "editing rules changed\n", "utf8");
     const editingChange = await verify();
-    assert.notEqual(editingChange.hash, baseline.hash);
+    assert.deepEqual(editingChange, baseline);
     assert.deepEqual(editingChange, sourceManifest.computeModuleSourceManifestSync(root));
+    const writing = "upstream/Humanizer-zh";
+    const provenance = () => computeParentSourceManifestSync(root).manifest.records
+      .filter((entry) => entry.path === writing);
+    assert.equal(provenance().find((entry) => entry.layer === "worktree").worktreeDirty, true);
+    git(root, ["submodule", "deinit", "-f", "--", writing]);
+    assert.deepEqual(await verify(), baseline);
+    assert.deepEqual(sourceManifest.computeModuleSourceManifestSync(root), baseline);
+    assert.deepEqual(provenance().map(({ kind }) => kind), ["gitlink", "gitlink", "absent"]);
+    rmSync(join(root, writing), { recursive: true, force: true });
+    assert.deepEqual(await verify(), baseline);
+    assert.deepEqual(sourceManifest.computeModuleSourceManifestSync(root), baseline);
 
     writeFileSync(join(root, "upstream/openwiki/docs/guide.md"), "changed\n", "utf8");
+    assert.notEqual((await verify()).hash, baseline.hash);
     writeFileSync(join(root, "docs/new.md"), "untracked\n", "utf8");
     const changed = await verify();
     assert.notEqual(changed.hash, editingChange.hash);
@@ -93,6 +105,27 @@ test("async module verification preserves exact hashes and detects fresh nested 
     assert.equal((await verify()).hash, changed.hash);
     rmSync(join(root, "docs/new.md"));
     assert.notEqual((await verify()).hash, changed.hash);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+    rmSync(nested, { force: true, recursive: true });
+  }
+});
+
+test("empty and missing required gitlinks never resolve to the parent repository", async () => {
+  const root = fixture();
+  const nested = fixture();
+  const link = "upstream/openwiki";
+  try {
+    git(root, ["-c", "protocol.file.allow=always", "submodule", "add", nested, link]);
+    git(root, ["commit", "-am", "pin required fixture"]);
+    git(root, ["submodule", "deinit", "-f", "--", link]);
+    const error = /not initialized: upstream\/openwiki/u;
+    for (const missing of [false, true]) {
+      if (missing) rmSync(join(root, link), { recursive: true, force: true });
+      assert.throws(() => sourceManifest.computeModuleSourceManifestSync(root), error);
+      await assert.rejects(sourceManifest.computeModuleSourceManifest(root), error);
+      assert.throws(() => computeParentSourceManifestSync(root), error);
+    }
   } finally {
     rmSync(root, { force: true, recursive: true });
     rmSync(nested, { force: true, recursive: true });

@@ -19,6 +19,10 @@ configuration, and build logic live outside these submodules.
 
 维护时在仓库根运行 `git submodule update --init -- extensions/knowledge/selfopenwiki/upstream/Humanizer-zh`，再用 `python extensions/knowledge/selfopenwiki/scripts/bundle-humanizer.py` 比对父仓库固定版本、上游正文、MIT 许可和随包副本。升级须先审阅变更并更新父仓库 gitlink，再用 `--write` 刷新副本，按仓库维护流程同步并核验文档。
 
+knowledge 环境只初始化 OpenWiki 和 Viewer。源码溯源清单保留 Humanizer-zh 的固定提交，MCP 运行时哈希不读取它的工作目录。缺少必需子模块时先完成下方的初始化。
+
+维护此模块的代码、文档或测试后，在已构建的模块目录运行 `node scripts/refresh-compatibility.mjs`，再运行 `node self-openwiki/scripts/verify-capabilities.mts`。一并提交生成的 `self-openwiki/config/personal-openwiki-compatibility.json`。已有部署更新后用 `setup --with-mcp` 重新验证，重连后再检查可用工具。旧证据失效时服务可能只提供状态查询。
+
 ## Quick links
 
 - [Design](docs/specs/2026-08-14-selfopenwiki-v1-design.md)
