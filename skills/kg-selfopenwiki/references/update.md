@@ -4,6 +4,8 @@
 
 写作流程与内容验收复用 [Wiki 工作流](../../wiki-workflow/SKILL.md)，本页只承接所选后端生命周期。在 `PagePlan.instructions` 留规则绑定及覆盖引用，按角色交接可达的同版规则、候选和证据。同专题跨 PageJob 复用，不可达时补一次必要正文。独立 Reviewer 复用有效证据，取得生命周期 binding 与 C7 reviewPackage，回执绑定实际发布候选。
 
+交接时复用本次可用的旧稿问题、典型反例与同版关联页，指出上次读者无法独立作答的地方。让 Reviewer 先从人类页推演，再核来源及受影响的两轨与邻页。保留问题、依据、答案位置和复查结果于已有审查材料，供下次同题维护复用。不要将审查过程写入正文或自创协议字段。
+
 默认使用 `selfopenwiki:personal-openwiki-v1` 的实时 schema。首次 `openwiki_status` 确认 schema 2、external mode、OAuth-free、`externalAgent.ready=true`、恢复闭环及以下能力均 verified。
 
 ```text
@@ -28,6 +30,8 @@ personal.c7-review-cas-publish
 
 用已授权的绝对本机路径按实时协议 prepare，核实 manifest 的全部来源与版本。匹配时将授权映射到确认字段并留依据。超范围时列必要来源确认，拒绝或敏感来源不得绕过。
 
+准备前从关键结论反查实际依赖的源码、定义与消费端。核对清单时也从正文和契约反向检查所引文件、版本和依据位置。区分本次冻结、复用的有效同版证据、另行静态查阅和未核实项。需绑定的遗漏先在授权内按协议补齐，冻结后发现则走恢复或重建，不擅改清单。仅核对文件存在或数量相同不能证明命题。逐页 `pageVersion` 匹配只证实正文绑定，空 Claims 不提供事实证据。
+
 revision 冲突先刷新并比较受影响页面。主题、来源和结果未变且无语义冲突时自行重算绑定、候选并复核影响项，内容冲突或超范围才集中确认。冻结事务走协议恢复/重建，保留旧回执与并发修改。按返回的 Skill/work package 读取当前阶段所需规则及协议。
 
 同一 Wiki 由主调度串行写入。沿用可用的原生 MCP，批量或需用 SDK 重连时读[SDK 调用](sdk.md)。
@@ -38,7 +42,7 @@ revision 冲突先刷新并比较受影响页面。主题、来源和结果未�
 2. `openwiki_submit_plan`：只提交页面/删除计划，生成持久化队列。新增页先查入口和主题导航，规划从 `quickstart.md` 可达的链路，可经主题索引。手工导航页须列为 PageJob。
 3. `openwiki_next_page`：一次一个 PageJob；Writer 只写返回的 candidate package 分配路径。
 4. `openwiki_inspect_page_claims`：修改或撤回已有 Claim 前读取绑定页面的完整 Claim 集，不猜 Claim、证据或 hash。
-5. `openwiki_submit_page`：提交候选页面与 sparse Claim decisions；不写正式 Wiki。不能覆盖已 accepted 的不同 payload。
+5. `openwiki_submit_page`：提交候选页面与 sparse Claim decisions；不写正式 Wiki。不能覆盖已 accepted 的不同 payload。双轨页按同一 revision 核对两侧，纯文案改动只提交实际改动页，涉及共享事实或配对关系变更时两页同批发布；新增伴生页须由原人类页以普通 Markdown 链接指向以确保可达。
 6. `openwiki_finish`：按 candidate receipt → 独立 Review receipt → C7 CAS publish 推进；只接受真实绑定字段，不自行补算 C7-owned hash。
 
 导航范围不足会在建 C7 候选前拒绝。未接受的计划可在同一 run 更正重交。候选完成后验证实际链接和页面可达性。已接受队列冻结，扩围走授权与恢复，导航 Claims 漂移也须经候选处理。

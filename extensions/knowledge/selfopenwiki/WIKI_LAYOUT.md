@@ -8,12 +8,15 @@
 <wiki-root>/
   README.md              阅读入口、主题目录、适用版本与导入说明
   quickstart.md          可选的入门页
-  <主题目录>/*.md        正式知识正文
+  <主题目录>/*.md        正式知识正文（人类可读页）
+  agent/<主题目录>/*.md  可选的 Agent 伴生契约页（与原页同路径镜像、普通 Markdown 链接可达）
   .claims/<页面路径>.json 长期 Claim、证据与正文版本绑定
   sources/*.md           可分享的来源说明、仓库/版本与相对路径
   .gitignore             仅排除本机运行产物
   .gitattributes         关闭知识文件的自动换行转换，保持 Claim 字节绑定
 ```
+
+可选的外部交互 HTML 本地预览目录（如 `<wiki-root>-interactive/*.html`）位于 Wiki Git 根之外，不纳入正式 Markdown 树与 MCP 发布内容，仅在 Viewer 显式启用本地预览开关并通过路径分量与 CSP 沙盒隔离后只读加载。
 
 已有主题目录可以保留，不要求移动或统一重命名正文。页面之间使用仓库相对路径；代码来源用仓库身份、版本和仓库内相对路径说明。不能把阅读与导入绑定到某台机器的盘符、临时事务 ID 或未分享的原始来源文件。当前发布协议的正式内容只接受 Markdown 和 `.claims`；来源说明写成 Markdown，二进制附件通过独立来源仓库链接，不放入正式 Wiki 根目录。
 
