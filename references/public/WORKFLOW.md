@@ -1,2 +1,2 @@
 <!-- selfworkflow:documents -->
-[读取本任务规则](releases/fbb9766735842b0bc38ad4eaab58d6af1b9b58f414a6aa923efd774415e1ca5e/WORKFLOW.md)
+[读取本任务规则](releases/9849a83fde2f60f9d88cbf81d22f0586d9978fbf02e15f6973f8e41011852ecd/WORKFLOW.md)
