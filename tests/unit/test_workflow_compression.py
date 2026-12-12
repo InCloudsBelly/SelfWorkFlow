@@ -44,6 +44,18 @@ class WorkflowCompressionTests(unittest.TestCase):
         self.assertNotIn("`provider preflight`", code)
 
 
+    def test_delegation_and_direct_reads_reach_both_skill_entries_and_host_template(self):
+        for name in ("SKILL.md", "skills/selfworkflow/SKILL.md", "workflow/templates/AGENT_ADAPTER.md"):
+            with self.subTest(name=name):
+                text = (ROOT / name).read_text(encoding="utf-8")
+                if name.endswith("AGENT_ADAPTER.md"):
+                    text = text.split("```text", 1)[1].split("```", 1)[0]
+                self.assertIn("绝对 documentRoot", text)
+                self.assertIn("缺绑定向父任务补取", text)
+                self.assertIn("已知路径直", text)
+                for extra in ("build-unreal.md", "-NoLiveCoding", "WITH_LIVE_CODING"):
+                    self.assertNotIn(extra, text)
+
     def test_build_cache_rules_are_loaded_at_the_build_boundary(self):
         bootstrap = (ROOT / "WORKFLOW.md").read_text(encoding="utf-8")
         build = (ROOT / "workflow/modules/build.md").read_text(encoding="utf-8")

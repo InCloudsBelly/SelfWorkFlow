@@ -321,6 +321,10 @@ class DocumentPublicationTests(unittest.TestCase):
             self.assertIn(public.resolve().as_posix() + "/WORKFLOW.md", output.getvalue())
             self.assertNotIn(publication["revision"], output.getvalue())
             self.assertIn("普通问答、概念讨论和精确本地查询不启动流程", output.getvalue())
+            self.assertIn("绝对 documentRoot", output.getvalue())
+            self.assertIn("缺绑定向父任务补取", output.getvalue())
+            self.assertIn("已知路径直读", output.getvalue())
+            self.assertNotIn("build-unreal.md", output.getvalue())
             self.assertNotIn("每个用户顶层任务", output.getvalue())
             self.assertIn("仅返回 revision、documentRoot 与正文", output.getvalue())
 
