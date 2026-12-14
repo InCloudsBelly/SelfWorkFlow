@@ -1,15 +1,33 @@
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from selfworkflow.agent_eval import AgentEvalError, _worker_scenario
+from selfworkflow.agent_eval import AgentEvalError, _read_bounded, _worker_scenario, main
 
 
 ROOT = Path(__file__).resolve().parents[2]
+FAKE_AGENT = ROOT / "tests/fixtures/agent-eval/fake-agent.py"
+SCHEMA = ROOT / "schemas/agent-eval-result.schema.json"
+
+
+def _arguments(agent, scenario, schema_path, output, timeout):
+    return [
+        "--agent-command", str(agent),
+        "--scenario", str(scenario),
+        "--schema", str(schema_path),
+        "--output-root", str(output),
+        "--timeout-seconds", str(timeout),
+        "--model", "gpt-5.6-sol",
+        "--reasoning-effort", "xhigh",
+        "--mode", "baseline",
+    ]
 
 
 class AgentEvalRunnerTests(unittest.TestCase):
@@ -18,11 +36,11 @@ class AgentEvalRunnerTests(unittest.TestCase):
             temporary_root = Path(temporary)
             scenario = temporary_root / "scenario.yaml"
             scenario.write_bytes(scenario_text.encode("utf-8"))
-            schema_path = ROOT / "schemas/agent-eval-result.schema.json"
+            schema_path = SCHEMA
             if schema is not None:
                 schema_path = temporary_root / "schema.json"
                 schema_path.write_text(json.dumps(schema), encoding="utf-8")
-            agent = ROOT / "tests/fixtures/agent-eval/fake-agent.py"
+            agent = FAKE_AGENT
             if response is not None:
                 agent = temporary_root / "agent.py"
                 agent.write_text(
@@ -37,22 +55,7 @@ class AgentEvalRunnerTests(unittest.TestCase):
                     sys.executable,
                     "-m",
                     "selfworkflow.agent_eval",
-                    "--agent-command",
-                    str(agent),
-                    "--scenario",
-                    str(scenario),
-                    "--schema",
-                    str(schema_path),
-                    "--output-root",
-                    str(output),
-                    "--timeout-seconds",
-                    str(timeout),
-                    "--model",
-                    "gpt-5.6-sol",
-                    "--reasoning-effort",
-                    "xhigh",
-                    "--mode",
-                    "baseline",
+                    *_arguments(agent, scenario, schema_path, output, timeout),
                 ],
                 cwd=ROOT,
                 check=False,
@@ -62,7 +65,78 @@ class AgentEvalRunnerTests(unittest.TestCase):
             evidence = None
             if result.returncode == 0:
                 evidence = json.loads(Path(result.stdout.strip()).read_text(encoding="utf-8"))
+            else:
+                self.assertEqual(list(output.glob("*/evidence.json")), [])
             return result, evidence
+
+    def _dispatch(self, root, agent, expected_code):
+        scenario = root / "scenario.yaml"
+        scenario.write_text("fixtureMode: valid\n", encoding="utf-8")
+        output = root / "output"
+        with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+            code = main(_arguments(agent, scenario, SCHEMA, output, 5))
+        self.assertEqual(code, expected_code, stderr.getvalue())
+        if code:
+            self.assertEqual(stderr.getvalue(), "SelfWorkFlow: agent-eval-failed\n")
+            self.assertEqual(list(output.glob("*/evidence.json")), [])
+            return None
+        return json.loads(Path(stdout.getvalue().strip()).read_bytes())
+
+    def test_top_level_approval_precedes_exec_and_sandbox_stays_read_only(self):
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "selfworkflow.agent_eval.subprocess.run", wraps=subprocess.run
+        ) as run:
+            self._dispatch(Path(directory), FAKE_AGENT, 0)
+            commands = [call.args[0] for call in run.call_args_list if str(FAKE_AGENT) in call.args[0]]
+            self.assertEqual(len(commands), 1)
+            command = commands[0]
+            self.assertEqual(command[2:5], ["--ask-for-approval", "never", "exec"])
+            sandbox = command.index("--sandbox")
+            self.assertGreater(sandbox, command.index("exec"))
+            self.assertEqual(command[sandbox + 1], "read-only")
+
+    def test_unreadable_agent_fails_before_dispatch(self):
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "selfworkflow.agent_eval.file_digest", side_effect=PermissionError
+        ), patch("selfworkflow.agent_eval.subprocess.run", wraps=subprocess.run) as run:
+            self._dispatch(Path(directory), FAKE_AGENT, 30)
+            self.assertFalse(any(str(FAKE_AGENT) in call.args[0] for call in run.call_args_list))
+
+    def test_agent_change_during_execution_rejects_an_otherwise_valid_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            agent = root / "agent.py"
+            agent.write_bytes(FAKE_AGENT.read_bytes() + b'\nPath(__file__).write_bytes(b"changed")\n')
+            self._dispatch(root, agent, 30)
+            self.assertEqual(agent.read_bytes(), b"changed")
+
+    def test_large_agent_is_streamed_without_raising_the_input_limits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            agent = root / "agent.exe"
+            size = 64 * 1024 * 1024 + 1
+            with agent.open("wb") as stream:
+                stream.truncate(size)
+            with self.assertRaises(AgentEvalError):
+                _read_bounded(agent)
+            run = subprocess.run
+
+            def dispatch(command, **kwargs):
+                if command[0] != "git":
+                    self.assertEqual(command[0], str(agent.resolve()))
+                    command = [sys.executable, str(FAKE_AGENT), *command[1:]]
+                return run(command, **kwargs)
+
+            with patch("selfworkflow.agent_eval.subprocess.run", side_effect=dispatch), patch(
+                "selfworkflow.ablation_evidence.hashlib.file_digest", wraps=hashlib.file_digest
+            ) as streamed:
+                evidence = self._dispatch(root, agent, 0)
+            self.assertEqual(streamed.call_count, 2)
+            expected = hashlib.sha256()
+            for _ in range(64):
+                expected.update(bytes(1024 * 1024))
+            expected.update(b"\x00")
+            self.assertEqual(evidence["agentHash"], "sha256:" + expected.hexdigest())
 
     def test_fake_agent_happy_path_binds_model_effort_hashes_and_clean_tree(self):
         result, evidence = self._run("schemaVersion: 1\nfixtureMode: valid\n")

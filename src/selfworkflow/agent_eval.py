@@ -14,6 +14,8 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError, ValidationError
 
+from selfworkflow.ablation_evidence import file_digest
+
 
 class AgentEvalError(RuntimeError):
     pass
@@ -154,13 +156,13 @@ def run_eval(arguments: argparse.Namespace) -> Path:
             command = [sys.executable, str(agent)]
         command.extend(
             [
+                "--ask-for-approval",
+                "never",
                 "exec",
                 "--ephemeral",
                 "--json",
                 "--sandbox",
                 "read-only",
-                "--ask-for-approval",
-                "never",
                 "--output-schema",
                 str(schema_copy),
                 "--output-last-message",
@@ -172,6 +174,7 @@ def run_eval(arguments: argparse.Namespace) -> Path:
                 "\n\n".join(prompt_parts),
             ]
         )
+        agent_hash = file_digest(agent)
         try:
             completed = subprocess.run(
                 command,
@@ -187,6 +190,8 @@ def run_eval(arguments: argparse.Namespace) -> Path:
         raw_stdout.write_bytes(completed.stdout)
         raw_stderr.write_bytes(completed.stderr)
         if completed.returncode != 0 or not last_message.is_file():
+            raise AgentEvalError
+        if file_digest(agent) != agent_hash:
             raise AgentEvalError
         status = _git(["status", "--porcelain=v1"], sandbox)
         after_tree = _git(["write-tree"], sandbox).strip()
@@ -209,7 +214,7 @@ def run_eval(arguments: argparse.Namespace) -> Path:
         "mode": mode,
         "model": arguments.model,
         "reasoningEffort": arguments.reasoning_effort,
-        "agentHash": _hash_bytes(_read_bounded(agent, 64 * 1024 * 1024)),
+        "agentHash": agent_hash,
         "scenarioHash": _hash_bytes(scenario_bytes),
         "schemaHash": _hash_bytes(schema_bytes),
         "skillHash": skill_hash,

@@ -1,6 +1,6 @@
 ---
 name: workflow-skill-maintenance
-description: 修改、集成或精简 Skill/工作流时提供维护指导；纯审查或使用现有能力不自动开启维护流程。
+description: 修改、集成或精简 Skill/工作流，或明确要求规则消融时提供维护指导；纯审查或使用现有能力不自动开启维护流程。
 ---
 
 # 工作流与 Skill 维护
@@ -12,6 +12,8 @@ description: 修改、集成或精简 Skill/工作流时提供维护指导；纯
 用有辨识力的正例、邻近反例和必要的歧义案例检查含义；例子是核对手段，不要求每次维护生成一套流程材料。已有明确要求优先，支持的隐式调用不因维护自行关闭。只改所需来源，保留上游许可、版本和来源锁；缺失或漂移如实报告，不用旧安装替代。
 
 新增实质能力或需要创作/评测方法时，可沿绑定根参考固定 `references/anthropic-skills/skill-creator/`；文档入口为 `METHOD.md`，runtime 为 `SKILL.md`，其他角色/schemas 只在确需时读。源码材料按 repositoryRoot 的 `dependencies/locks/anthropic-skills.lock.yaml` 和固定 submodule 取，不擅自升级上游。
+
+只有用户明确要求规则消融或有无规则的对照实验，才读取[消融规程](references/ablation.md)。只交付评估结果，不改生效规则。普通维护、复盘、纠错和讨论消融方法都不自动启动实验。
 
 验证与改动相称，核对生效边界、引用、生成或消费结果。成本优化时比较实际加载与调用开销，必要时记录字符变化；常规措辞修订不强制重建整套指标。静态检查、构造场景和真实 Agent/部署试验分别报告；没有真实对照不声称 token、费用或行为收益，不自动追加模型对评、hooks、CI 或新规范。
 

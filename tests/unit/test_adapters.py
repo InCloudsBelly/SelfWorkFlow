@@ -9,8 +9,8 @@ class TeaChecklistResolutionTests(unittest.TestCase):
     def test_ci_prefers_legacy_checklist_when_both_layouts_exist(self):
         with tempfile.TemporaryDirectory() as folder:
             upstream = Path(folder)
-            legacy = upstream / "skills/bmad-testarch-ci/checklist.md"
-            current = upstream / "skills/bmad-testarch-framework/ci/checklist.md"
+            legacy = upstream / "skills/bmad-tea-ci/checklist.md"
+            current = upstream / "skills/bmad-tea-framework/ci/checklist.md"
             legacy.parent.mkdir(parents=True)
             current.parent.mkdir(parents=True)
             legacy.write_text("legacy", encoding="utf-8")
@@ -21,7 +21,7 @@ class TeaChecklistResolutionTests(unittest.TestCase):
     def test_ci_falls_back_to_framework_checklist(self):
         with tempfile.TemporaryDirectory() as folder:
             upstream = Path(folder)
-            current = upstream / "skills/bmad-testarch-framework/ci/checklist.md"
+            current = upstream / "skills/bmad-tea-framework/ci/checklist.md"
             current.parent.mkdir(parents=True)
             current.write_text("current", encoding="utf-8")
 

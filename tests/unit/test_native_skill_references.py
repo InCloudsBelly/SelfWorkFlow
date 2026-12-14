@@ -3,6 +3,8 @@ import re
 import tempfile
 import unittest
 
+import yaml
+
 from selfworkflow.adapters import build_runtime
 from selfworkflow.documents import publish_documents
 
@@ -45,6 +47,32 @@ class NativeSkillReferenceTests(unittest.TestCase):
                     (ROOT / source).read_text(encoding="utf-8"),
                     (self.runtime / target).read_text(encoding="utf-8"),
                 )
+
+    def test_restatement_is_manual_and_only_runtime_ships_host_policy(self):
+        directory = Path("skills/in-your-own-words")
+        native = (ROOT / directory / "SKILL.md").read_text("utf-8")
+        self.assertEqual((self.runtime / directory / "SKILL.md").read_text("utf-8"), native)
+        metadata = yaml.safe_load(native.split("---", 2)[1])
+        self.assertIs(metadata["disable-model-invocation"], True)
+        policy = yaml.safe_load((self.runtime / directory / "agents/openai.yaml").read_text("utf-8"))
+        self.assertIs(policy["policy"]["allow_implicit_invocation"], False)
+        public = self.release / "methods/in-your-own-words"
+        self.assertEqual((public / "METHOD.md").read_text("utf-8"), native)
+        self.assertFalse((public / "agents").exists())
+
+    def test_restatement_index_describes_requests_and_excludes_discussion(self):
+        index = (self.release / "methods/INDEX.md").read_text("utf-8")
+        entry, = [line for line in index.splitlines() if "[in-your-own-words]" in line]
+        for request in ("用自己的话复述需求", "先说说你理解的目标", "点名调用"):
+            with self.subTest(request=request):
+                self.assertIn(request, entry)
+        self.assertRegex(entry, r"仅提及.*解释.*比较.*跳过")
+        method = self.release / "methods/in-your-own-words/METHOD.md"
+        body = method.read_text("utf-8").split("---", 2)[2]
+        self.assertRegex(body, r"询问用途.*不启动复述")
+        self.assertRegex(body, r"缺口.*最小只读查证")
+        self.assertRegex(body, r"只要求复述.*即停.*不改动")
+        self.assertRegex(body, r"已授权复述后实施.*原授权继续.*不追加确认")
 
     def test_community_entries_name_both_bound_entry_formats(self):
         for name, relative in COMMUNITY.items():

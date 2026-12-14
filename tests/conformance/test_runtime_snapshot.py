@@ -115,6 +115,7 @@ class RuntimeSnapshotTests(unittest.TestCase):
             self.assertEqual(first["profile"], "core")
             self.assertEqual(first["features"], {"grillMe": True})
             self.assertTrue((root / "first/WORKFLOW.md").is_file())
+            self.assertFalse(list((root / "first/schemas").glob("ablation-*.schema.json")))
             self.assertTrue((root / "first/skills/code-quality/SKILL.md").is_file())
             self.assertTrue((root / "first/skills/ponytail/SKILL.md").is_file())
             self.assertTrue((root / "first/skills/ponytail-review/SKILL.md").is_file())
@@ -131,14 +132,15 @@ class RuntimeSnapshotTests(unittest.TestCase):
                 (self.ROOT / "WORKFLOW.md").read_bytes(),
             )
             workflow_text = (root / "first/WORKFLOW.md").read_text(encoding="utf-8")
-            self.assertIn("按实际操作读取", workflow_text)
+            self.assertIn("已知路径直接读取", workflow_text)
+            self.assertIn("methods/INDEX.md", workflow_text)
             owners = {
                 "workflow/core.md": ("SelfWorkflow active: <profile>", "mode: <Light|Full|Deep>",
                                      "已完成主阶段/总主阶段", "已有同范围授权复用"),
-                "workflow/modules/review.md": ("一个独立 SubAgent", "所有模式取消双 Reviewer"),
+                "workflow/modules/review.md": ("选择自审、独立复核", "显式契约", "不因模式名称"),
                 "skills/code-quality/references/change-rules.md": (
-                    "侵入预算", "测试不能反向驱动生产架构", "实施契约",
-                    "第一次编辑测试、生产代码", "真正越出批准目标/owner", "更窄方案后确认"),
+                    "不要求首次编辑前另建实施契约", "不反向扩张生产架构",
+                    "不能为了测试方便", "实质改变目标", "只暂停相关动作"),
                 "workflow/modules/codegraph-read.md": ("官方 MCP",),
             }
             for relative, phrases in owners.items():
@@ -259,6 +261,10 @@ class RuntimeSnapshotTests(unittest.TestCase):
                 "knowledge-on-demand-loading",
                 {entry["id"] for entry in knowledge_catalog["catalog"]["entries"]},
             )
+            for name in ("ablation-execution", "ablation-grade"):
+                schema = Path("schemas") / f"{name}.schema.json"
+                self.assertEqual((root / "maintainer" / schema).read_bytes(), (self.ROOT / schema).read_bytes())
+                self.assertFalse((root / "knowledge" / schema).exists())
             self.assertEqual(maintainer["profile"], "maintainer")
             self.assertTrue((root / "maintainer/workflow/protected-rules.yaml").is_file())
             self.assertTrue((root / "maintainer/extensions/knowledge/contract.yaml").is_file())
@@ -340,10 +346,13 @@ class RuntimeSnapshotTests(unittest.TestCase):
             import hashlib
             for item in lock["selectedSkills"]:
                 published_entry = root / "fresh/skills/matt-pocock" / item["id"] / "SKILL.md"
-                if item["id"] == "code-review":
-                    self.assertEqual(published_entry.read_bytes(), (source / "workflow/skills/code-review/SKILL.md").read_bytes())
-                else:
-                    self.assertEqual("sha256:" + hashlib.sha256(published_entry.read_bytes()).hexdigest(), item["hash"])
+                if item["id"] in {"code-review", "diagnosing-bugs", "pr", "retro"}:
+                    local = source / "workflow/skills" / item["id"] / "SKILL.md"
+                    self.assertEqual(published_entry.read_bytes(), local.read_bytes())
+                    if item["id"] != "diagnosing-bugs":
+                        continue
+                    published_entry = published_entry.parent / "references/upstream/guide.md"
+                self.assertEqual("sha256:" + hashlib.sha256(published_entry.read_bytes()).hexdigest(), item["hash"])
             self.assertEqual("sha256:" + hashlib.sha256((root / "fresh/skills/matt-pocock/LICENSE").read_bytes()).hexdigest(), lock["license"]["hash"])
             ponytail_lock = yaml.safe_load((source / "dependencies/locks/ponytail.lock.yaml").read_text(encoding="utf-8"))
             self.assertEqual("sha256:" + hashlib.sha256((root / "fresh/skills/ponytail/LICENSE").read_bytes()).hexdigest(), ponytail_lock["license"]["hash"])

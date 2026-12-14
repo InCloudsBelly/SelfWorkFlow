@@ -90,6 +90,7 @@ _CORE_PATHS = (
     "skills/testing-review-quality",
     "skills/tea-quality",
     "skills/implement-spec",
+    "skills/in-your-own-words",
     "skills/workflow-skill-maintenance",
     "skills/ui-ux-pro-max",
     "skills/content-research-writer",

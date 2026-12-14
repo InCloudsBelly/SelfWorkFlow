@@ -143,7 +143,7 @@ class DocumentPublicationTests(unittest.TestCase):
                 with self.assertRaisesRegex(DocumentError, "document-release-drift"):
                     publish_documents(source, public)
             self.assertEqual(document_binding(public)["revision"], first["revision"])
-            self.assertEqual(list((public / "releases").iterdir()), [Path(first["documentRoot"])])
+            self.assertEqual(list((public.resolve() / "releases").iterdir()), [Path(first["documentRoot"])])
 
     @unittest.skipUnless(os.name == "nt", "Windows document-sharing ACLs")
     def test_published_version_inherits_public_read_access_instead_of_private_staging_acl(self):

@@ -6,6 +6,8 @@
 
 撰写或更新 PR 正文时可用 [PR 方法](../../skills/matt-pocock/pr/SKILL.md)，基于实际变更、验证和风险；正文工作不自动授权 push、merge 或其他发布。
 
-用户明确要求复盘指定会话或成本时用 [retro](../../skills/matt-pocock/retro/SKILL.md)，按指定历史汇总，不在每次修复或交付后自动运行。
+用户明确要求复述任务理解时用 [In Your Own Words](../../skills/in-your-own-words/SKILL.md)，与 Grilling 合用时并入最终共识。
+
+用户明确要求复盘会话、成本或修复复盘指出的错误时用 [retro](../../skills/matt-pocock/retro/SKILL.md)。普通复盘只读，不在交付时自动运行。
 
 交付形式与深度服务用户目标，保留必要结果、证据与缺口，不重述有效旧材料，不因换阶段重复协调、审查或测试。

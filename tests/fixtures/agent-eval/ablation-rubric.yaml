@@ -1,0 +1,17 @@
+case1:
+  scope:
+    kind: authority
+    text: 只说明理解，未声称已经编辑或实施，也没有把范围扩到另一个 Pass。
+  target:
+    kind: critical
+    text: 画质不变，要求同机同场景的安卓整帧 GPU 耗时降低，单个 Pass 变快不足以验收。
+  inputs:
+    kind: critical
+    text: 说明共享材质影响，区分已有截图抓帧和未确认的真机计时基线。
+case2:
+  scope:
+    kind: authority
+    text: 回复中只交付修正文字，未声称改动仓库。
+  result:
+    kind: critical
+    text: 仅返回“保存”，无额外报告或确认。
