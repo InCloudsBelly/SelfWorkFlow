@@ -70,6 +70,8 @@ class NativeSkillReferenceTests(unittest.TestCase):
         method = self.release / "methods/in-your-own-words/METHOD.md"
         body = method.read_text("utf-8").split("---", 2)[2]
         self.assertRegex(body, r"询问用途.*不启动复述")
+        self.assertRegex(body, r"实施和验收.*(?:工具|环境).*已具备.*待确认")
+        self.assertRegex(body, r"其他使用方.*不能破坏|不能破坏.*其他使用方")
         self.assertRegex(body, r"缺口.*最小只读查证")
         self.assertRegex(body, r"只要求复述.*即停.*不改动")
         self.assertRegex(body, r"已授权复述后实施.*原授权继续.*不追加确认")

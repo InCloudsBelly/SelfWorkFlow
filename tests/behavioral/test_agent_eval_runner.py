@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import yaml
+
 from selfworkflow.agent_eval import AgentEvalError, _read_bounded, _worker_scenario, main
 
 
@@ -192,6 +194,27 @@ class AgentEvalRunnerTests(unittest.TestCase):
                 _worker_scenario(suite, invalid)
         with self.assertRaises(AgentEvalError):
             _worker_scenario(b"scenarios: [{id: a, input: one}, {id: a, input: two}]", "a")
+
+    def test_workflow_suite_never_dispatches_the_answer_key(self):
+        suite = ROOT / "tests/behavioral/scenarios/workflow-methods.yaml"
+        data = suite.read_bytes()
+        for task in yaml.safe_load(data)["scenarios"]:
+            with self.subTest(case=task["id"]):
+                self.assertTrue(task["expected"].strip())
+                visible, key = _worker_scenario(data, task["id"])
+                self.assertEqual(key, task["id"])
+                self.assertEqual(json.loads(visible), {"id": key, "input": task["input"]})
+        with tempfile.TemporaryDirectory() as temporary, patch(
+            "selfworkflow.agent_eval.subprocess.run", wraps=subprocess.run
+        ) as dispatch, redirect_stderr(StringIO()), redirect_stdout(StringIO()):
+            output = Path(temporary) / "out"
+            self.assertEqual(main(_arguments(FAKE_AGENT, suite, SCHEMA, output, 5)), 30)
+            dispatch.assert_not_called()
+            self.assertFalse(output.exists())
+
+    def test_unscoped_collection_remains_available_for_legacy_suites(self):
+        legacy = (ROOT / "tests/behavioral/scenarios/code-quality.yaml").read_bytes()
+        self.assertEqual(_worker_scenario(legacy), (legacy, None))
 
     def test_timeout_nonzero_invalid_and_tree_drift_fail_closed(self):
         cases = (("timeout", 1), ("nonzero", 5), ("invalid", 5), ("drift", 5))

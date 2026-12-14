@@ -37,6 +37,9 @@ def _worker_scenario(data: bytes, selected: str | None = None) -> tuple[bytes, s
         case = yaml.safe_load(data)
     except yaml.YAMLError as error:
         raise AgentEvalError from error
+    # Answer-key suites opt out of the legacy whole-file collection path.
+    if selected is None and isinstance(case, dict) and case.get("requireScenarioId"):
+        raise AgentEvalError
     if selected is not None:
         cases = case.get("scenarios") if isinstance(case, dict) else None
         if not isinstance(cases, list):
@@ -238,7 +241,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="selfworkflow-agent-eval")
     parser.add_argument("--agent-command", required=True)
     parser.add_argument("--scenario", required=True)
-    parser.add_argument("--scenario-id", help="Select one named task from a YAML/JSON scenario suite")
+    parser.add_argument("--scenario-id", help="Select one YAML/JSON task (required for requireScenarioId suites)")
     parser.add_argument("--schema", required=True)
     parser.add_argument("--output-root", required=True)
     parser.add_argument("--timeout-seconds", required=True, type=int)

@@ -102,6 +102,12 @@ class CodeQualityScenarioTests(unittest.TestCase):
         self.assertNotIn("kuaishou", combined.casefold())
         self.assertNotIn(":\\", combined)
 
+    def test_verification_scope_distinguishes_acceptance_from_optional_investigation(self):
+        rules = (ROOT / "skills/code-quality/references/change-rules.md").read_text("utf-8")
+        self.assertRegex(rules, r"授权内.*影响验收.*直接.*交付.*说明")
+        self.assertRegex(rules, r"可选扩查.*先说明.*成本")
+        self.assertRegex(rules, r"假设被证伪.*只撤回本次.*独立依据")
+
     def test_code_quality_supports_read_only_analysis_without_change_rules(self):
         code_quality = (ROOT / "skills/code-quality/SKILL.md").read_text(
             encoding="utf-8"
