@@ -133,6 +133,11 @@ def _answer_and_receipts(raw, files, fragment):
     return answer, receipts
 
 
+def _private_paths(*roots):
+    # resolve() can expand a Windows short name that still appears in the answer.
+    return {path for root in roots for path in (root.absolute(), root.resolve())}
+
+
 def _invoke(runner, directory, prompt, threads, *, files=None, fragment=b"", schema=None, private_roots=None):
     directory.mkdir()
     raw, failure = b"", None
@@ -140,7 +145,7 @@ def _invoke(runner, directory, prompt, threads, *, files=None, fragment=b"", sch
     try:
         with tempfile.TemporaryDirectory(prefix="sw-case-") as workspace:
             if private_roots is not None:
-                private_roots.add(Path(workspace).resolve())
+                private_roots.update(_private_paths(Path(workspace)))
             rules = None
             if files:
                 rules = Path(workspace) / "case/rules"
@@ -207,11 +212,14 @@ def _quotes_rule(answer, fragment):
 
 def _project_answer(answer, fragment, *, identities=(), roots=()):
     # Do not redact substantive content and then grade a materially different answer.
-    normalized = re.sub(r"[\\/]+", "/", answer.casefold())
+    def normalize(text):
+        return re.sub(r"[\\/]+", "/", text.casefold())
+
+    normalized = normalize(answer)
     if (_quotes_rule(answer, fragment) or _GROUP_LABEL.search(answer)
             or any(re.search(r"(?<![a-z0-9])" + re.escape(value.casefold()) + r"(?![a-z0-9])",
                              normalized) for value in identities)
-            or any(re.search(re.escape(root.as_posix().casefold()) + r"(?![a-z0-9_.-])", normalized)
+            or any(re.search(re.escape(normalize(str(root))) + r"(?![a-z0-9_.-])", normalized)
                    for root in roots)):
         raise ValueError("answer may disclose its group or identity")
     return answer
@@ -260,10 +268,11 @@ def run_study(options, runner):
     _require(all(not _contains(t.encode(), fragment) for t in tasks.values()), "rule leaked into task")
     arms = {"kept": kept, "removed": removed}
     output = options.output_root.resolve()
-    private_roots = {options.bundle_a.resolve(), options.bundle_b.resolve(), Path(__file__).resolve().parents[2]}
+    private_roots = _private_paths(options.bundle_a, options.bundle_b)
+    private_roots.update(path.parents[2] for path in _private_paths(Path(__file__)))
     for path in private_roots:
         _require(not output.is_relative_to(path), "output must be outside sources")
-    private_roots.add(output)
+    private_roots.update((output, options.output_root.absolute()))
     _require(not output.exists(), "output already exists")
     seed = options.seed if options.seed is not None else secrets.randbits(64)
     rng = random.Random(seed)

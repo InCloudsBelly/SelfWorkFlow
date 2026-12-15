@@ -1,7 +1,7 @@
 """Deterministic transport fixtures, not model-quality evidence."""
 
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -249,6 +249,28 @@ class StudyTests(unittest.TestCase):
                 summary = run_study(self.opt, runner)
                 self.assertEqual(summary["reason"], "unblindable answer")
                 self.assertFalse(runner.judges)
+
+    def test_supplied_and_resolved_bundle_paths_are_both_private(self):
+        # Exercise two spellings even when the host doesn't use Windows short names.
+        sibling = self.opt.bundle_a.parent / "sibling"
+        sibling.mkdir()
+        self.opt.bundle_a = sibling / ".." / self.opt.bundle_a.name
+        for index, source in enumerate((self.opt.bundle_a, self.opt.bundle_a.resolve())):
+            with self.subTest(source=source):
+                self.opt.output_root = sibling.parent / f"out-{index}"
+                runner = FixtureRunner("source")
+                runner.source = source
+                summary = run_study(self.opt, runner)
+                self.assertEqual(summary["reason"], "unblindable answer")
+                self.assertFalse(runner.judges)
+
+    def test_private_unc_path_uses_the_same_separator_rules_as_the_answer(self):
+        roots = (PureWindowsPath(r"\\lab\share\trial"),)
+        for answer in (r"\\LAB\share\trial\file.md", "//lab/share/trial/file.md"):
+            with self.subTest(answer=answer), self.assertRaises(ValueError):
+                _project_answer(answer, RULE.encode(), roots=roots)
+        other = r"\\lab\share\trial-notes\file.md"
+        self.assertEqual(_project_answer(other, RULE.encode(), roots=roots), other)
 
     def test_short_phrase_in_answer_is_not_delivery_evidence(self):
         (self.opt.bundle_a / TARGET).write_bytes("# Check\n答完即停\n".encode())
