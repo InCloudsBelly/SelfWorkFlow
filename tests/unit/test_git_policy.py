@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 def _git(root, *args, input_bytes=None):
@@ -66,6 +67,59 @@ class GitPolicyTests(unittest.TestCase):
             rendered = json.dumps(report)
             self.assertNotIn("BEGIN PRIVATE KEY", rendered)
 
+    def test_document_url_is_not_a_secret_and_cannot_mask_other_matches(self):
+        from selfworkflow.git_policy import check_repository
+
+        url = (b"https://learn.microsoft.com/en-us/dotnet/standard/parallel-programming/"
+               b"task-" b"based-asynchronous-programming")
+        key = b"sk-" + b"x" * 24
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
+            root = Path(temporary)
+            _init(root)
+            for name in ("old/winui.csv", "new/wpf.csv"):
+                path = root / name
+                path.parent.mkdir()
+                path.write_bytes(b"link," + url + b",docs\n")
+            _git(root, "add", "old", "new")
+            policy = self.ROOT / "workflow/git-policy.yaml"
+            self.assertEqual(check_repository(root, policy)["status"], "passed")
+
+            samples = {
+                "bare": key, "quoted": b'"' + key + b'"', "assigned": b"key=" + key,
+                "letter": b"a" + key, "digit": b"2" + key, "underscore": b"_" + key,
+                "other-site": url.replace(b"learn.microsoft.com", b"example.org"),
+                "longer": url + b"-extra", "query": url + b"?key=" + key,
+                "before": key + b"," + url, "after": url + b"," + key,
+            }
+            for name, data in samples.items():
+                (root / name).write_bytes(data)
+            _git(root, "add", *samples)
+            report = check_repository(root, policy)
+            self.assertEqual(report["status"], "failed")
+            self.assertCountEqual(
+                [(f["path"], f["code"], f["severity"]) for f in report["findings"]],
+                [(name, "known-secret-pattern", "failure") for name in samples],
+            )
+            self.assertNotIn(key.decode(), json.dumps(report))
+
+    def test_repeated_blob_is_inspected_once_but_reported_at_every_path(self):
+        from selfworkflow import git_policy
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
+            root = Path(temporary)
+            _init(root)
+            for name in ("first", "second"):
+                (root / name).write_bytes(b"sk-" + b"x" * 24)
+            _git(root, "add", "first", "second")
+            with patch.object(git_policy, "_run", wraps=git_policy._run) as run:
+                report = git_policy.check_repository(root, self.ROOT / "workflow/git-policy.yaml")
+            findings = report["findings"]
+            self.assertEqual([(f["path"], f["scope"]) for f in findings],
+                             [("first", "staged"), ("second", "staged")])
+            reads = [call.args[2] for call in run.call_args_list
+                     if call.args[1] == "cat-file" and call.args[3] == findings[0]["objectHash"]]
+            self.assertCountEqual(reads, ["-s", "blob"])
+
     def test_over_limit_blob_fails_and_hash_bound_allowlist_can_exempt_it(self):
         from selfworkflow.git_policy import check_repository, load_git_policy
 
@@ -85,10 +139,25 @@ class GitPolicyTests(unittest.TestCase):
             allowed = check_repository(root, policy)
             self.assertFalse(any(item["code"] == "large-file-failure" for item in allowed["findings"]))
 
-    def test_current_repository_has_no_policy_failure_or_frozen_c7_feature_diff(self):
-        from selfworkflow.git_policy import check_repository, load_git_policy
+    @classmethod
+    def _repository_report(cls):
+        from selfworkflow.git_policy import check_repository
 
-        report = check_repository(self.ROOT, self.ROOT / "workflow/git-policy.yaml")
+        # Both repository assertions inspect the same snapshot. Fixture tests
+        # operate on their own temporary repositories and need no full scan.
+        if not hasattr(cls, "_snapshot"):
+            cls._snapshot = check_repository(cls.ROOT, cls.ROOT / "workflow/git-policy.yaml")
+            cls.addClassCleanup(delattr, cls, "_snapshot")
+        return cls._snapshot
+
+    def test_current_repository_has_no_known_secret_patterns(self):
+        findings = self._repository_report()["findings"]
+        self.assertEqual([f for f in findings if f["code"] == "known-secret-pattern"], [])
+
+    def test_current_repository_has_no_policy_failure_or_frozen_c7_feature_diff(self):
+        from selfworkflow.git_policy import load_git_policy
+
+        report = self._repository_report()
         self.assertNotEqual(report["status"], "failed", report)
         policy = load_git_policy(self.ROOT / "workflow/git-policy.yaml")
         self.assertEqual(policy["allowlist"], [

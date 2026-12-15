@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from functools import cache
 import re
 from pathlib import Path, PurePosixPath
 import subprocess
@@ -18,8 +19,23 @@ class GitPolicyError(ValueError):
 _SECRET_PATTERNS = (
     re.compile(br"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     re.compile(br"AKIA[0-9A-Z]{16}"),
-    re.compile(br"sk-[A-Za-z0-9_-]{20,}"),
 )
+_SK_PATTERN = re.compile(br"sk-[A-Za-z0-9_-]{20,}")
+_DOTNET_TASK_URL = (
+    b"https://learn.microsoft.com/en-us/dotnet/standard/parallel-programming/"
+    b"task-" b"based-asynchronous-programming"
+)
+
+
+def _contains_secret(content: bytes) -> bool:
+    if any(pattern.search(content) for pattern in _SECRET_PATTERNS):
+        return True
+    # The documented "task-..." slug contains "sk-". Ignore just this exact
+    # match, never a file, URL prefix, or other token adjacent to a word.
+    return any(
+        not content.endswith(_DOTNET_TASK_URL, 0, match.end())
+        for match in _SK_PATTERN.finditer(content)
+    )
 
 
 def load_git_policy(value: str | Path | Mapping[str, object]) -> dict[str, object]:
@@ -96,6 +112,16 @@ def check_repository(repository: str | Path, policy_source: str | Path | Mapping
     forbidden_roots = {name.casefold() for name in policy["forbiddenRoots"]}
     database_suffixes = tuple(suffix.casefold() for suffix in policy["databaseSuffixes"])
 
+    @cache
+    def inspect_blob(object_hash: str) -> tuple[int, bool, bool]:
+        # Cache only the inspection result for this scan. Paths, scopes and
+        # hash-bound exceptions are evaluated independently below.
+        size = int(_run(root, "cat-file", "-s", object_hash, text=True).strip())
+        if size > failure_limit:
+            return size, False, False
+        content = _run(root, "cat-file", "blob", object_hash)
+        return size, b"\0" in content, _contains_secret(content)
+
     def add(scope, path, object_hash, code, severity):
         if _allowed(policy, path, object_hash):
             return
@@ -121,16 +147,15 @@ def check_repository(repository: str | Path, policy_source: str | Path | Mapping
             add(scope, normalized, object_hash, "sensitive-path", "failure")
         if folded.endswith(database_suffixes):
             add(scope, normalized, object_hash, "database-file", "failure")
-        size = int(_run(root, "cat-file", "-s", object_hash, text=True).strip())
+        size, binary, secret = inspect_blob(object_hash)
         if size > failure_limit:
             add(scope, normalized, object_hash, "large-file-failure", "failure")
             continue
         if size > warning_limit:
             add(scope, normalized, object_hash, "large-file-warning", "warning")
-        content = _run(root, "cat-file", "blob", object_hash)
-        if b"\0" in content:
+        if binary:
             add(scope, normalized, object_hash, "binary-file", "warning")
-        if any(pattern.search(content) for pattern in _SECRET_PATTERNS):
+        if secret:
             add(scope, normalized, object_hash, "known-secret-pattern", "failure")
     ordered = sorted(findings.values(), key=lambda item: (item["path"].casefold(), item["code"], item["objectHash"]))
     status = "failed" if any(item["severity"] == "failure" for item in ordered) else "warning" if ordered else "passed"
