@@ -22,6 +22,8 @@
 
 按请求的交付类型核验。结论不超出证据，说明实际验证和影响验收的缺口，必要验收未完成不宣称整体完成。
 
+推荐或使用工具前逐项核对明确限制，不由一项推定其余。缺证先指出并补核。
+
 续接沿用目标、授权、规则绑定和已核实的资料路径，保留未完成项。复用仍有效的规则正文，用户明确要求重载工作流时重新绑定。证据充分就推进，遇变化、新证据或有效性存疑时只补核受影响部分。
 
 已知资料入口就直达，否则只查 `methods/INDEX.md` 相关项。仅在明确要求复述需求或说明你理解的目标时，先读[复述方法](skills/in-your-own-words/SKILL.md)。按需参考[审查](workflow/modules/review.md)（审查导出等跨阶段产物时按此匹配专项）、[上下文续接](workflow/modules/context.md)、[检索](workflow/modules/search.md)或[维护](skills/workflow-skill-maintenance/SKILL.md)。涉及编译或影响共享构建环境时遵守[缓存保护](workflow/modules/build.md)。

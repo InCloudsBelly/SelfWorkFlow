@@ -5,10 +5,10 @@ description: SelfWorkflow 薄层工程引导；围绕目标、授权和证据推
 
 [兼容入口](skills/selfworkflow/references/public/WORKFLOW.md)
 
-规则版本：`de9858e2626e`
+规则版本：`ad134ec96e0c`
 
 <!-- selfworkflow:core -->
-无需再读公共转发页。[绑定规则源](skills/selfworkflow/references/public/releases/de9858e2626eff9be79fb6fc83bd98d9a637eac505ccd88d126941d72444f940/WORKFLOW.md)的目录为 documentRoot，目录名为 revision；子任务/续接沿用。下文文件路径相对 documentRoot（项目配置相对项目根）。
+无需再读公共转发页。[绑定规则源](skills/selfworkflow/references/public/releases/ad134ec96e0ca32fcb8bf13c5135a1c9c06f2f8780fb576d0dfb8f74821d8c81/WORKFLOW.md)的目录为 documentRoot，目录名为 revision；子任务/续接沿用。下文文件路径相对 documentRoot（项目配置相对项目根）。
 
 # SelfWorkflow
 
@@ -33,6 +33,8 @@ description: SelfWorkflow 薄层工程引导；围绕目标、授权和证据推
 先答所问，分清事实、推断与建议。
 
 按请求的交付类型核验。结论不超出证据，说明实际验证和影响验收的缺口，必要验收未完成不宣称整体完成。
+
+推荐或使用工具前逐项核对明确限制，不由一项推定其余。缺证先指出并补核。
 
 续接沿用目标、授权、规则绑定和已核实的资料路径，保留未完成项。复用仍有效的规则正文，用户明确要求重载工作流时重新绑定。证据充分就推进，遇变化、新证据或有效性存疑时只补核受影响部分。
 
